@@ -45,7 +45,7 @@ export default function Home() {
           <div className="shell hero-grid">
             <div className="hero-copy">
               <span className="eyebrow">{t("New · WhatsApp Wrapped")}</span>
-              <h1>{t("Analyze your WhatsApp chat: who texts more, who starts and who breaks the silences")}</h1>
+              <h1>{t("AI text message analyzer for relationship clarity")}</h1>
               <p className="hero-lead">{t("Upload your exported chat (.zip or .txt). The stats are free and ready in 30 seconds. If you like, Clara writes you a report on what is really going on (€5.99, one-time).")}</p>
               <div className="hero-actions">
                 <a className="wrapped-cta" href={path("/report/")}>{t("See my chat in numbers")} →</a>

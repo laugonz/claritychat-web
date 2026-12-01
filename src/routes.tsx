@@ -40,7 +40,7 @@ function createRoutes(locale: Locale): Route[] {
   });
 
   const guidePageTitles: Record<string, string> = {
-    "how-to-analyze-text-messages": "How to Analyze Text Messages (5 Steps, Free Tool) | Clarity Chat",
+    "how-to-analyze-text-messages": "How to Analyze Text Messages | Clarity Chat",
     "ai-relationship-advice": "AI Relationship Advice: A Safer Second Opinion | Clarity Chat",
     "text-message-analyzer": "Text Message Analyzer: What Reports Show | Clarity Chat",
     "how-to-tell-if-someone-likes-you-over-text": "Signs Someone Likes You Over Text | Clarity Chat",
@@ -53,8 +53,8 @@ function createRoutes(locale: Locale): Route[] {
 
   return [
     route("/", {
-      title: t("Free WhatsApp Wrapped & AI chat analyzer | Clarity Chat"),
-      description: t("Upload your exported chat (.zip or .txt). The stats are free and ready in 30 seconds. If you like, Clara writes you a report on what is really going on (€5.99, one-time)."),
+      title: t("Clarity Chat | AI Text Message Analyzer"),
+      description: t(SITE.description),
       image: `${SITE.url}/assets/og/og-report-${locale}.jpg`,
       jsonLd: homeJsonLd(locale),
       sitemapPriority: "1.0",
