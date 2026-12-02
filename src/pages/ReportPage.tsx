@@ -6,7 +6,7 @@ import { Clara } from "../report/Mascot";
 import { StoryVisual } from "../report/StoryVisual";
 import { shareCard } from "../report/shareCard";
 import { buildStories, waitingLines, type Story } from "../report/stories";
-import { homePath, loc, setLang, tr } from "../report/i18n";
+import { appStoreLink, homePath, loc, setLang, tr } from "../report/i18n";
 import { exampleFor, exampleHref } from "../report/examples";
 import "../report/report.css";
 
@@ -425,6 +425,7 @@ function ReportFlow() {
                 {os === "desktop" && <Steps ids={["desk1", "desk2", "desk3"]} />}
               </div>
               <div className="rp-trust"><span>{tr("trustFree")}</span><span>{tr("trustTime")}</span><span>{tr("trustPrivate")}</span></div>
+              {os !== "android" && <a className="rp-app-note" href={appStoreLink("web_wrapped_landing")} target="_blank" rel="noopener" onClick={() => track("app_store_click", { from: "landing" })}><img src="/assets/icon.png" alt="" width="28" height="28" /><span>{tr("appNote")}</span><b>→</b></a>}
               <a className="rp-example-link" href={exampleHref()} onClick={() => track("sample_open", { from: "landing" })}>{tr("seeExample")}</a>
               <p className="rp-lock">{tr("lock")}</p>
               <section className="rp-faq">

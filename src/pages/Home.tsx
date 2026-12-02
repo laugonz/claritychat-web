@@ -91,7 +91,7 @@ export default function Home() {
               <span className="eyebrow">{t("The conversation, with room to think")}</span>
               <h2>{t("Only want to look at a few messages?")}</h2>
               <p>{t("Upload chat screenshots and review tone, emotions, response patterns and the exact examples behind them. Clarity Chat gives you a second look, not a verdict.")}</p>
-              <p>{t("Analyze screenshots of any chat (WhatsApp, Instagram, Tinder…) in the iPhone app.")}</p>
+              <p>{t("Analyze screenshots of any chat (WhatsApp, Instagram, Tinder…) in the iPhone app.")} {t("And now the WhatsApp Wrapped too, with the full report.")}</p>
               <div className="hero-actions"><StoreButton /><a className="secondary-button" href="#how-it-works">{t("See how it works")}</a></div>
             </div>
             <div className="app-band-img">

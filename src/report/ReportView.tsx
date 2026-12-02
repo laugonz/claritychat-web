@@ -5,7 +5,7 @@ import type { Viz } from "./chat";
 import { Clara } from "./Mascot";
 import { StoryVisual } from "./StoryVisual";
 import type { Story } from "./stories";
-import { claraName, loc, tr } from "./i18n";
+import { appStoreLink, claraName, loc, tr } from "./i18n";
 
 export type Chapter = {
   id: string; emoji?: string; title: string; body?: string; locked?: boolean; message_suggestion?: string | null;
@@ -336,6 +336,9 @@ export function ReportView({ report, viz, counts, onPay, paying, payError, payNo
   onPay: () => void; paying: boolean; payError?: string; payNote?: string; onEmail?: (email: string) => Promise<boolean>;
   example?: boolean; ctaHref?: string; question?: string; relation?: string;
 }) {
+  // The app is iPhone-only: after hydration, hide its mention on Android (no SSR mismatch).
+  const [notAndroid, setNotAndroid] = useState(false);
+  useEffect(() => { setNotAndroid(!/Android/i.test(navigator.userAgent)); }, []);
   const ansIdx = report.answer_chapter ? report.chapters.findIndex(c => c.id === report.answer_chapter) : -1;
   const locked = report.chapters.some(c => c.locked);
   const lockIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
@@ -371,6 +374,7 @@ export function ReportView({ report, viz, counts, onPay, paying, payError, payNo
             {payError && <p className="rp-error" role="alert">{payError}</p>}
             <p className="rp-hint" style={{ textAlign: "center" }}>{tr("r_payNote")}</p>
             <p className="rp-hint" style={{ textAlign: "center" }}>{tr("r_privacy")}</p>
+            {notAndroid && <p className="rp-hint rp-app-alt">{tr("r_appAlt")} <a href={appStoreLink(example ? "web_wrapped_example" : "web_wrapped_paywall")} target="_blank" rel="noopener">{tr("r_appLink")}</a></p>}
             {onEmail && !report.safety?.concern && <EmailMe onEmail={onEmail} />}
           </div>
           {!example && <SaveLink />}
