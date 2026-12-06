@@ -89,6 +89,8 @@ function ReportFlow() {
   const demoRef = useRef(false);
   useEffect(() => { at(demoRef.current ? `demo_${step}` : step); }, [step]);
   const [os, setOs] = useState<"ios" | "android" | "desktop">("ios");
+  /** Real iPhone/iPad (not the iPhone tab): the app comes first, the web upload second. iPadOS reports as a Mac with touch. */
+  const [iphone, setIphone] = useState(false);
   // Instagram / Facebook / TikTok in-app browsers: file pickers and Apple Pay often fail there.
   const [inApp, setInApp] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -323,6 +325,7 @@ function ReportFlow() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [step]);
   useEffect(() => {
+    setIphone(/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
     if (/Android/i.test(navigator.userAgent)) setOs("android");
     else if (!/iPhone|iPad|Mobile/i.test(navigator.userAgent) && matchMedia("(min-width: 900px)").matches) setOs("desktop");
   }, []);
@@ -403,7 +406,15 @@ function ReportFlow() {
                   <button className="rp-btn" onClick={() => { navigator.clipboard?.writeText(location.href).then(() => setCopied(true)).catch(() => {}); }}>{copied ? tr("inAppCopied") : tr("inAppCopy")}</button>
                 </div></div>}
               <input ref={fileRef} type="file" accept=".zip,.txt,application/zip,application/x-zip-compressed,text/plain" hidden onChange={e => onFile(e.target.files?.[0])} />
-              <button className="rp-btn rp-main" disabled={busy} onClick={() => { track("upload_click"); at("file_picker"); setTimeout(() => { picking.current = true; }, 300); fileRef.current?.click(); }}>{busy ? tr("reading") : tr("upload")}</button>
+              {iphone && !inApp && <>
+                <a className="rp-app-hero" href={appStoreLink("web_wrapped_iphone")} target="_blank" rel="noopener" onClick={() => track("app_store_click", { from: "landing_top" })}>
+                  <img src="/assets/icon.png" alt="" width="52" height="52" />
+                  <span className="rp-app-hero-txt"><b>{tr("appHeroT")}</b><span>{tr("appHeroS")}</span></span>
+                  <span className="rp-btn rp-main">{tr("appHeroBtn")}</span>
+                </a>
+                <p className="rp-or">{tr("orWeb")}</p>
+              </>}
+              <button className={`rp-btn${iphone && !inApp ? " rp-second" : " rp-main"}`} disabled={busy} onClick={() => { track("upload_click"); at("file_picker"); setTimeout(() => { picking.current = true; }, 300); fileRef.current?.click(); }}>{busy ? tr("reading") : tr("upload")}</button>
               <p className="rp-drop-hint">{tr("dropHint")}</p>
               {noFile && os !== "desktop" && <div className="rp-nofile" ref={el => { el?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
                 <div className="rp-ask-row"><Clara size={34} mood="soft" /><div className="rp-ask">{tr("noFileT")}</div></div>
@@ -425,7 +436,7 @@ function ReportFlow() {
                 {os === "desktop" && <Steps ids={["desk1", "desk2", "desk3"]} />}
               </div>
               <div className="rp-trust"><span>{tr("trustFree")}</span><span>{tr("trustTime")}</span><span>{tr("trustPrivate")}</span></div>
-              {os !== "android" && <a className="rp-app-note" href={appStoreLink("web_wrapped_landing")} target="_blank" rel="noopener" onClick={() => track("app_store_click", { from: "landing" })}><img src="/assets/icon.png" alt="" width="28" height="28" /><span>{tr("appNote")}</span><b>→</b></a>}
+              {os !== "android" && !iphone && <a className="rp-app-note" href={appStoreLink("web_wrapped_landing")} target="_blank" rel="noopener" onClick={() => track("app_store_click", { from: "landing" })}><img src="/assets/icon.png" alt="" width="28" height="28" /><span>{tr("appNote")}</span><b>→</b></a>}
               <a className="rp-example-link" href={exampleHref()} onClick={() => track("sample_open", { from: "landing" })}>{tr("seeExample")}</a>
               <p className="rp-lock">{tr("lock")}</p>
               <section className="rp-faq">
