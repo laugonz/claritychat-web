@@ -3,7 +3,7 @@ import { unzipSync } from "fflate";
 import { buildViz, computeStats, countTerms, parseChat, safeName, sampleChat, statsForPrompt, verifyQuotes, type ParsedChat, type Stats, type Viz } from "../report/chat";
 import { Numbers, ReportView, SaveLink, type Report } from "../report/ReportView";
 import { Clara } from "../report/Mascot";
-import { StoryVisual } from "../report/StoryVisual";
+import { LockNote, StoryVisual, fakeNum, fakeText } from "../report/StoryVisual";
 import { shareCard } from "../report/shareCard";
 import { buildStories, waitingLines, type Story } from "../report/stories";
 import { appStoreLink, homePath, loc, setLang, tr } from "../report/i18n";
@@ -133,6 +133,8 @@ function ReportFlow() {
   const [paying, setPaying] = useState(false);
   const wentToPay = useRef(false);
   const [finishing, setFinishing] = useState(false);
+  // Paid (the report came back with no locked chapter): every story and stat shows unblurred.
+  const unlocked = !!report && !report.chapters.some(c => (c as { locked?: boolean }).locked);
   const [payNote, setPayNote] = useState("");          // back from Stripe without paying   // paid, the full chapters are still being written
   const [payError, setPayError] = useState("");
 
@@ -460,7 +462,7 @@ function ReportFlow() {
             onDone={(given: boolean) => { setConsent(given); startReport(given); setStep("stories"); }} />
         )}
 
-        {step === "stories" && (stats || viz?.stories) && <Stories note={demo ? tr("demoBanner") : undefined} endLabel={demo || (!consent && !reportId) ? tr("seeAllNumbers") : undefined} stories={stats ? buildStories(stats, me, demo || (!consent && !reportId)) : (viz!.stories as Story[])} lines={consent && stats && !report ? waitingLines(stats, me) : []} ready={!!report} onDone={() => setStep("report")} />}
+        {step === "stories" && (stats || viz?.stories) && <Stories gate={!unlocked && !finishing} note={demo ? tr("demoBanner") : undefined} endLabel={demo || (!consent && !reportId) ? tr("seeAllNumbers") : undefined} stories={stats ? buildStories(stats, me, demo || (!consent && !reportId)) : (viz!.stories as Story[])} lines={consent && stats && !report ? waitingLines(stats, me) : []} ready={!!report} onDone={() => setStep("report")} />}
 
         {step === "report" && (
           <section className="rp-screen rp-pad rp-letter">
@@ -490,7 +492,7 @@ function ReportFlow() {
                     <details className="rp-how"><summary>{tr("consentHow")}</summary><p>{tr("consentHowBody")} <a href={homePath() + "privacy/"} target="_blank" rel="noopener">{tr("privacy")} ↗</a></p></details>
                     {stats && <button className="rp-btn rp-main" onClick={() => { track("consent", { value: "yes", step: "late" }); setConsent(true); startReport(true); window.scrollTo(0, 0); }}>{tr("consentYes")}</button>}
                   </div></div></>
-              : <><WaitScreen lines={stats ? waitingLines(stats, me) : [tr("writing")]} startedAt={reqAt.current} />{viz && <Numbers viz={viz} />}</>}
+              : <><WaitScreen lines={stats ? waitingLines(stats, me) : [tr("writing")]} startedAt={reqAt.current} />{viz && <Numbers viz={viz} gate />}</>}
           </section>
         )}
       </div>
@@ -551,7 +553,8 @@ function confetti(c: HTMLCanvasElement | null) {
   tick();
 }
 
-function Stories({ stories, lines, ready, onDone, note, endLabel }: { stories: Story[]; lines: string[]; ready: boolean; onDone: () => void; note?: string; endLabel?: string }) {
+/** gate: not paid yet → stories with a `lock` show their neutral question, blurred answer and "see it with the report". */
+function Stories({ stories, lines, ready, onDone, note, endLabel, gate }: { stories: Story[]; lines: string[]; ready: boolean; onDone: () => void; note?: string; endLabel?: string; gate?: boolean }) {
   const line = useRotating(lines, 3200);
   const [i, setI] = useState(0);
   const finish = () => { track("stories_done", { count: Math.min(i + 1, stories.length) }); onDone(); };
@@ -574,7 +577,8 @@ function Stories({ stories, lines, ready, onDone, note, endLabel }: { stories: S
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [i, stories.length, onDone]);
-  const visual = useMemo(() => s.visual ? <StoryVisual v={s.visual} /> : null, [s]);
+  const locked = !!gate && !!s.lock;
+  const visual = useMemo(() => s.visual ? <StoryVisual v={s.visual} blurWho={locked} /> : null, [s, locked]);
   return (
     <section className="rp-screen rp-story" onPointerDown={() => setPaused(true)} onPointerUp={() => setPaused(false)} onPointerCancel={() => setPaused(false)}>
       <div className="rp-bars">{stories.map((_, k) => <i key={k}><b className={k < i ? "done" : k === i ? (paused || sharing ? "hold" : "on") : ""} key={`${k}-${i}`} /></i>)}</div>
@@ -582,10 +586,11 @@ function Stories({ stories, lines, ready, onDone, note, endLabel }: { stories: S
       {lines.length > 0 && <div className="rp-writing">{ready ? <>{tr("reportReady")}</> : <><span className="rp-dot" /><span key={line}>{line}</span></>}</div>}
       <div className="rp-slide" key={i}>
         <div className="rp-kicker">{s.kicker}</div>
-        {s.big && <div className="rp-num">{s.big}</div>}
-        <h2 dangerouslySetInnerHTML={{ __html: s.title }} />
+        {s.big && <div className={`rp-num${locked ? " rp-blur" : ""}`} aria-hidden={locked || undefined}>{locked ? fakeNum(s.big) : s.big}</div>}
+        <h2 dangerouslySetInnerHTML={{ __html: locked ? s.lock!.title : s.title }} />
         {visual}
-        {s.body && <p dangerouslySetInnerHTML={{ __html: s.body }} />}
+        {s.body && !locked && <p dangerouslySetInnerHTML={{ __html: s.body }} />}
+        {locked && <><p className="rp-blur" aria-hidden="true">{fakeText(9, i + 3)}</p><LockNote /></>}
       </div>
       <div className="rp-wm">claritychat.app</div>
       <button className="rp-tap rp-prev" aria-label={tr("prev")} onClick={() => setI(Math.max(0, i - 1))} />
@@ -593,7 +598,7 @@ function Stories({ stories, lines, ready, onDone, note, endLabel }: { stories: S
       <button className="rp-arrow rp-arrow-l" aria-label={tr("prev")} onClick={() => setI(Math.max(0, i - 1))}>‹</button>
       <button className="rp-arrow rp-arrow-r" aria-label={tr("nextStory")} onClick={() => (i < stories.length - 1 ? setI(i + 1) : finish())}>›</button>
       <div className="rp-story-foot">
-        <button className="rp-btn rp-ghost" onClick={() => setSharing(true)}>{tr("share")}</button>
+        {!locked && <button className="rp-btn rp-ghost" onClick={() => setSharing(true)}>{tr("share")}</button>}
         <button className="rp-btn rp-teal" onClick={finish}>{endLabel ?? tr("toReport")}</button>
       </div>
       {sharing && (

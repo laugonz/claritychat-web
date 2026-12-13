@@ -3,7 +3,9 @@
 import type { Stats } from "./chat";
 import { loc, tr } from "./i18n";
 
-export type Story = { kicker: string; big?: string; title: string; body: string; card: string; visual?: Visual };
+/** lock: a story whose answer is part of the paid report. Until they pay, the page shows `title`
+ *  (a neutral question) and blurs the number, the body and (for silences) who broke each one. */
+export type Story = { kicker: string; big?: string; title: string; body: string; card: string; visual?: Visual; lock?: { title: string } };
 export type Visual =
   | { type: "split"; rows: { name: string; value: number; label: string; mine: boolean }[] }
   | { type: "silences"; rows: { days: number; from: string; who: string }[] }
@@ -26,6 +28,10 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
   const them = others[0];
   const T = them ? first(them.name) : "";
   const out: Story[] = [];
+  // The juiciest answers (who starts, who breaks the silences, the record day, "I love you") come last
+  // and, when there's a report to buy, blurred until they pay. Demo / no report: everything free.
+  const later: Story[] = [];
+  const lock = (title: string) => (noReport ? {} : { lock: { title } });
 
   const perDay = s.total / Math.max(1, s.spanDays);
   out.push({
@@ -76,7 +82,8 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
 
     const starter = meP.started >= them.started;
     const a = starter ? meP.started : them.started, b = starter ? them.started : meP.started;
-    out.push({
+    later.push({
+      ...lock(tr("r_whoStarts")),
       kicker: tr("s_start_k"), big: nf.format(a),
       title: starter ? tr("s_start_me") : tr("s_start_them", { T }),
       body: starter ? tr("s_start_b_me", { T, n: nf.format(b) }) : tr("s_start_b_them", { n: nf.format(b) }),
@@ -87,7 +94,8 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
     if (sil.length >= 2) {
       const mine = sil.filter(x => x.brokenBy === meP.name).length;
       const meBreaks = mine * 2 >= sil.length;
-      out.push({
+      later.push({
+        ...lock(tr("s_sil_t", { n: sil.length })),
         kicker: tr("s_sil_k"), title: tr("s_sil_t", { n: sil.length }),
         body: mine === sil.length ? tr("s_sil_allMe") : mine === 0 ? tr("s_sil_allThem", { T }) : tr(noReport ? "s_sil_mixed_no" : "s_sil_mixed", { a: mine, b: sil.length - mine, T }),
         card: meBreaks ? tr("s_sil_c_me", { a: mine, n: sil.length }) : tr("s_sil_c_them", { a: sil.length - mine, n: sil.length, T }),
@@ -96,7 +104,8 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
     }
   }
 
-  out.push({
+  later.push({
+    ...lock(tr("s_rec_q")),
     kicker: tr("s_rec_k"), big: nf.format(s.busiestDay.messages), title: tr("s_rec_t", { d: fmtDate(s.busiestDay.date) }),
     body: tr(noReport ? "s_rec_b_no" : "s_rec_b"),
     card: tr("s_rec_c", { n: nf.format(s.busiestDay.messages) }),
@@ -112,7 +121,8 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
 
   if (them && (meP.loveYou + them.loveYou) > 0) {
     const tie = meP.loveYou === them.loveYou;
-    out.push({
+    later.push({
+      ...lock(tr("s_love_q")),
       kicker: tr("s_love_k"), big: `${meP.loveYou}–${them.loveYou}`,
       title: tie ? tr("s_love_tie") : meP.loveYou > them.loveYou ? tr("s_love_me") : tr("s_love_them", { T }),
       body: tr("s_love_b", { a: meP.loveYou, b: them.loveYou, T }) + (meP.firstLoveYou && them.firstLoveYou ? (+meP.firstLoveYou < +them.firstLoveYou ? tr("s_love_firstMe") : tr("s_love_firstThem", { T })) : ""),
@@ -135,7 +145,7 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
       ...(them ? [{ name: T, mine: false, items: [...them.topWords.map(w => w[0]), ...them.topEmojis.slice(0, 3).map(e => e[0])] }] : []),
       { name: tr("you"), mine: true, items: [...meP.topWords.map(w => w[0]), ...meP.topEmojis.slice(0, 3).map(e => e[0])] }] },
   });
-  return out;
+  return [...out, ...later];
 }
 
 /** Rotating lines while the AI writes, built from the person's own numbers. */

@@ -3,12 +3,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Viz } from "./chat";
 import { Clara } from "./Mascot";
-import { StoryVisual } from "./StoryVisual";
+import { LockNote, StoryVisual, fakeNum, fakeText } from "./StoryVisual";
 import type { Story } from "./stories";
 import { appStoreLink, claraName, loc, tr } from "./i18n";
 
 export type Chapter = {
-  id: string; emoji?: string; title: string; body?: string; locked?: boolean; message_suggestion?: string | null;
+  id: string; emoji?: string; title: string; body?: string; locked?: boolean; cut?: boolean; message_suggestion?: string | null;
   moments?: { date: string; label: string }[];
   key_exchange?: { date: string; time?: string; author: string; text: string }[];
   opening_exchange?: { date: string; time?: string; author: string; text: string }[];
@@ -17,7 +17,7 @@ export type Chapter = {
   dictionary?: { term: string; meaning: string; who: string }[];
   topic_timeline?: { topic: string; steps: { date: string; author: string; text: string; note?: string | null }[] } | null;
 };
-export type Report = { title: string; verdict: string; hook?: string; answer_chapter?: string | null; chapters: Chapter[]; follow_ups?: { title: string; teaser?: string }[]; safety?: { concern: boolean; note?: string | null } };
+export type Report = { title: string; verdict: string; verdict_cut?: boolean; hook?: string; answer_chapter?: string | null; chapters: Chapter[]; follow_ups?: { title: string; teaser?: string }[]; safety?: { concern: boolean; note?: string | null } };
 
 const first = (n: string) => n.split(" ")[0];
 const esc = (x: string) => x.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -239,21 +239,23 @@ function Emojis({ viz }: { viz: Viz }) {
   );
 }
 
-export function Numbers({ viz }: { viz: Viz }) {
+/** gate: not paid yet → stats with a `lock` show their question, blurred. (Paid view: everything.) */
+export function Numbers({ viz, gate }: { viz: Viz; gate?: boolean }) {
   if (!viz.stories?.length && !viz.weekdays) return null;   // older reports: nothing to show
   return (
     <section className="rp-chapter rp-numbers">
       <div className="rp-eyebrow">{tr("r_numbersK")}</div>
       <h2>{tr("r_numbersH")}</h2>
-      {viz.stories?.length ? <div className="rp-cards">{(viz.stories as Story[]).map((s, k) => (
+      {viz.stories?.length ? <div className="rp-cards">{(viz.stories as Story[]).map((s, k) => { const locked = !!gate && !!s.lock; return (
         <div key={k} className="rp-card">
           <div className="rp-kicker">{s.kicker}</div>
-          {s.big && <div className="rp-card-num">{s.big}</div>}
-          <h3 dangerouslySetInnerHTML={{ __html: s.title }} />
-          {s.visual && <StoryVisual v={s.visual} />}
-          {s.body && <p dangerouslySetInnerHTML={{ __html: s.body }} />}
+          {s.big && <div className={`rp-card-num${locked ? " rp-blur" : ""}`} aria-hidden={locked || undefined}>{locked ? fakeNum(s.big) : s.big}</div>}
+          <h3 dangerouslySetInnerHTML={{ __html: locked ? s.lock!.title : s.title }} />
+          {s.visual && <StoryVisual v={s.visual} blurWho={locked} />}
+          {s.body && !locked && <p dangerouslySetInnerHTML={{ __html: s.body }} />}
+          {locked && <LockNote />}
         </div>
-      ))}
+      ); })}
         <ReplyTrend viz={viz} /><Weekdays viz={viz} /><Emojis viz={viz} />
       </div> : <div className="rp-cards"><ReplyTrend viz={viz} /><Weekdays viz={viz} /><Emojis viz={viz} /></div>}
     </section>
@@ -292,6 +294,22 @@ function EmailMe({ onEmail }: { onEmail: (email: string) => Promise<boolean> }) 
       </div>
       <p className="rp-hint">{state === "error" ? tr("emailErr") : tr("emailNote")}</p>
     </form>
+  );
+}
+
+/** Chapter 1 as the server sends it unpaid: first paragraph → the messages it introduces → blur (stand-in text). */
+function CutPart({ c, viz, head }: { c: Chapter; viz: Viz | null; head: ReactNode }) {
+  const ex = c.opening_exchange?.length ? c.opening_exchange : c.key_exchange ?? [];
+  return (
+    <article className="rp-chapter">
+      {head}
+      <div className="rp-prose">
+        {c.body && <p><Rich text={c.body} /></p>}
+        <Exchange msgs={ex.slice(0, 3)} me={viz?.me ?? ""} />
+        <p className="rp-blur" aria-hidden="true">{fakeText(46, 5)}</p>
+        <p className="rp-blur rp-blur-fade" aria-hidden="true">{fakeText(30, 11)}</p>
+      </div>
+    </article>
   );
 }
 
@@ -341,6 +359,7 @@ export function ReportView({ report, viz, counts, onPay, paying, payError, payNo
   useEffect(() => { setNotAndroid(!/Android/i.test(navigator.userAgent)); }, []);
   const ansIdx = report.answer_chapter ? report.chapters.findIndex(c => c.id === report.answer_chapter) : -1;
   const locked = report.chapters.some(c => c.locked);
+  const lockedStats = locked ? ((viz?.stories ?? []) as Story[]).filter(s => s.lock).length : 0;
   const lockIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
   const showSticky = useStickyPay(locked && !example);
   // The sample report is long and its only "do mine" button is at the very end: keep it at hand too.
@@ -352,23 +371,27 @@ export function ReportView({ report, viz, counts, onPay, paying, payError, payNo
       {showExSticky && <div className="rp-sticky-pay"><a className="rp-btn rp-main" href={ctaHref}>{tr("exCta")} · {tr("exCtaFree")}</a></div>}
       <div className="rp-report-hello"><Clara size={44} mood="soft" /><div className="rp-eyebrow">{tr("r_yourReport")}{viz ? ` · ${first(viz.me)} ${tr("r_and")} ${first(viz.other)}` : ""}</div></div>
       <h1>{report.title}</h1>
-      <p className="rp-verdict"><Rich text={report.verdict} /></p>
+      <p className="rp-verdict"><Rich text={report.verdict} />{locked && report.verdict_cut && <> <span className="rp-blur" aria-hidden="true">{fakeText(24, 2)}</span></>}</p>
       {report.safety?.concern && <div className="rp-safety">{report.safety.note && <p>{report.safety.note}</p>}<p><b>{tr("helpTitle")}:</b> {tr("helpLines")}</p></div>}
       {locked ? (
         <>
-          {report.chapters[0].key_exchange?.length || report.chapters[0].moments?.length
+          {report.chapters[0].cut
+            // Server cut (Dec 2026 on): the first paragraph and its messages, then blur where the rest would be.
+            ? <CutPart c={report.chapters[0]} viz={viz} head={chapterHead(report.chapters[0], 0)} />
+            : report.chapters[0].key_exchange?.length || report.chapters[0].moments?.length
             // The whole first chapter is free (newer reports): show it exactly as it reads once paid.
             ? <article className="rp-chapter">{chapterHead(report.chapters[0], 0)}<Body c={report.chapters[0]} i={0} viz={viz} counts={counts} /></article>
             : <FreePart c={report.chapters[0]} viz={viz} head={chapterHead(report.chapters[0], 0)} />}
-          <div className="rp-ghost-text" aria-hidden="true">{[96, 88, 92, 70, 94, 85, 60].map((w, k) => <i key={k} style={{ width: `${w}%` }} />)}</div>
+          {!report.chapters[0].cut && <div className="rp-ghost-text" aria-hidden="true">{[96, 88, 92, 70, 94, 85, 60].map((w, k) => <i key={k} style={{ width: `${w}%` }} />)}</div>}
           <div className="rp-paywall">
             {report.safety?.concern || !report.hook
               // Safety mode (or no hook): calm, no suspense.
               ? <>{report.hook && <p className="rp-hook"><Rich text={report.hook} /></p>}<h3>{tr(report.safety?.concern ? "r_restOfReport" : "r_keepReading")}</h3></>
               : <><div className="rp-eyebrow rp-wall-eyebrow">{tr("r_keepReading")}</div><h3 className="rp-hook rp-hook-head"><Rich text={report.hook} /></h3></>}
             {question && ansIdx > 0 && <p className="rp-answer-in">{tr("r_answerIn", { q: question.split(" · ")[0], n: ansIdx + 1 })}</p>}
-            <ol className="rp-locked">{report.chapters.map((c, i) => <li key={i} className={i === 0 ? "read" : ""}><span className="e">{String(i + 1).padStart(2, "0")}</span><span>{c.title}{i === ansIdx && question && ansIdx > 0 && !report.safety?.concern ? <em className="rp-tag">{tr("r_answerHere")}</em> : null}{i > 0 && (c.teaser || WHY[c.id]) ? <small>{c.teaser ?? tr(WHY[c.id])}</small> : null}</span>{i > 0 ? lockIcon : <span className="rp-read">{tr("r_readingNow")}</span>}</li>)}</ol>
-            <button className="rp-btn rp-main" onClick={onPay} disabled={paying}>{paying ? tr("r_openingPay") : tr("r_unlock", { n: report.chapters.length - 1 })}</button>
+            {lockedStats > 0 && <p className="rp-stats-locked">{tr("r_statsLocked", { n: lockedStats })}</p>}
+            <ol className="rp-locked">{report.chapters.map((c, i) => <li key={i} className={i === 0 ? "read" : ""}><span className="e">{String(i + 1).padStart(2, "0")}</span><span>{c.title}{i === ansIdx && question && ansIdx > 0 && !report.safety?.concern ? <em className="rp-tag">{tr("r_answerHere")}</em> : null}{i > 0 && (c.teaser || WHY[c.id]) ? <small>{c.teaser ?? tr(WHY[c.id])}</small> : null}</span>{i > 0 ? lockIcon : <span className="rp-read">{tr(c.cut ? "r_started" : "r_readingNow")}</span>}</li>)}</ol>
+            <button className="rp-btn rp-main" onClick={onPay} disabled={paying}>{paying ? tr("r_openingPay") : report.chapters[0].cut ? `${tr("r_readFull")} · ${tr("r_price")}` : tr("r_unlock", { n: report.chapters.length - 1 })}</button>
             <p className="rp-hint rp-waiver">{tr("r_waiver")}</p>
             {payNote && !payError && <p className="rp-pay-note" role="status">{payNote}</p>}
             {payError && <p className="rp-error" role="alert">{payError}</p>}
