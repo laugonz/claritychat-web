@@ -379,7 +379,7 @@ function ReportFlow() {
       const reason = String((e as Error).message);
       track("upload_error", { reason: ["no-chat", "solo", "short", "group", "image", "not-wa"].includes(reason) ? reason : "format", count: bucket(file.size / 1024), ...(fmtShape ? { shape: fmtShape } : {}) });
       at("upload_error");
-      setError(reason === "no-chat" ? tr("errNoChat") : reason === "group" ? tr("errGroup") : reason === "short" ? tr("errShort") : reason === "solo" ? tr("errSolo") : reason === "format" ? tr("errFormat") : reason === "not-wa" ? tr("errNotWa") : reason === "image" ? tr("errImage") : tr("errRead"));
+      setError(reason === "no-chat" ? tr("errNoChat") : reason === "group" ? tr("errGroup") : reason === "short" ? tr("errShort") : reason === "solo" ? tr("errSolo") : reason === "format" ? tr("errFormat") : reason === "not-wa" ? tr("errNotWa") : reason === "image" ? tr(/Android/i.test(navigator.userAgent) ? "errImageAndroid" : "errImage") : tr("errRead"));
       if (reason === "image") setNoFile(true);
     } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
   }
@@ -418,12 +418,14 @@ function ReportFlow() {
               </>}
               <button className={`rp-btn${iphone && !inApp ? " rp-second" : " rp-main"}`} disabled={busy} onClick={() => { track("upload_click"); at("file_picker"); setTimeout(() => { picking.current = true; }, 300); fileRef.current?.click(); }}>{busy ? tr("reading") : tr("upload")}</button>
               <p className="rp-drop-hint">{tr("dropHint")}</p>
+              <p className="rp-noshots">{tr("noShotsHint")}</p>
+              {/* Above the export steps: the image error says "steps just below". */}
+              {error && <p className="rp-error" role="alert" ref={el => { el?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{error}</p>}
               {noFile && os !== "desktop" && <div className="rp-nofile" ref={el => { el?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
                 <div className="rp-ask-row"><Clara size={34} mood="soft" /><div className="rp-ask">{tr("noFileT")}</div></div>
                 <VisualSteps os={os} />
                 <p className="rp-how-tip" dangerouslySetInnerHTML={{ __html: tr(os === "ios" ? "iosTip" : "andTip") }} />
               </div>}
-              {error && <p className="rp-error" role="alert" ref={el => { el?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{error}</p>}
               <ul className="rp-ladder"><li dangerouslySetInnerHTML={{ __html: tr("ladderFree") }} /><li dangerouslySetInnerHTML={{ __html: tr("ladderPaid") }} /></ul>
               <div className="rp-demo-mobile" aria-hidden="true"><DemoPhone /></div>
               <div className="rp-how">
