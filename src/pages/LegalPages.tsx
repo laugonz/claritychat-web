@@ -19,7 +19,7 @@ function LegalLayout({ eyebrow, title, children }: { eyebrow: string; title: str
 export function PrivacyPage() {
   const { t } = useLocale();
   return (
-    <LegalLayout eyebrow={t("Last updated August 26, 2026")} title={t("Privacy policy")}>
+    <LegalLayout eyebrow={t("Last updated December 15, 2026")} title={t("Privacy policy")}>
       <p className="legal-lead">{t("Clarity Chat processes the screenshots you choose to analyze. It does not use your conversations as an advertising product.")}</p>
       <h2>{t("Conversation analysis")}</h2>
       <p>{t("Selected screenshots are sent securely to Clarity Chat’s analysis service so the app can extract visible messages and produce a report. The published Clarity Chat privacy commitment states that conversations are processed once and are not stored, shared, reused or sold for advertising.")}</p>
@@ -33,6 +33,11 @@ export function PrivacyPage() {
       <p>{t("The app may keep settings, usage limits and purchase entitlement information needed to operate. Apple processes App Store purchases and subscriptions; Clarity Chat does not receive your payment-card details.")}</p>
       <h2>{t("Service providers")}</h2>
       <p>{t("Clarity Chat relies on infrastructure and AI service providers to process an analysis, deliver app configuration and verify purchases. They receive only the information required to perform those functions under their applicable terms and privacy obligations.")}</p>
+      <h2>{t("Analytics and ad measurement (iPhone app)")}</h2>
+      <p>{t("The iPhone app uses Firebase (Google) for analytics and crash reports, and Superwall to show and manage subscription offers. They receive usage events, such as which screens and features are opened, and technical information about the device and the app. They never receive the content of your conversations.")}</p>
+      <p>{t("To measure our own ads on Facebook and Instagram, the app sends Meta a few events: that it was installed and opened, some steps in using it (for example, opening Wrapped) and when a trial or purchase starts, with the product and its price. We do not ask for permission to track you, do not collect your advertising identifier (IDFA) and never share your conversations or screenshots with Meta. Install attribution uses Apple’s SKAdNetwork.")}</p>
+      <p>{t("How Meta uses this information is explained in Meta’s privacy policy:")}{" "}<a href="https://www.facebook.com/privacy/policy/" rel="noopener">facebook.com/privacy/policy</a></p>
+      <p>{t("In the EU and the UK we rely on our legitimate interest in understanding how the app is used and measuring our advertising. You can object at any time by emailing us, and you can manage how Meta uses activity from other apps in your Facebook or Instagram settings.")}</p>
       <h2>{t("No advertising sale")}</h2>
       <p>{t("Clarity Chat does not sell conversation content or personal data to advertisers and does not reuse uploaded conversations for advertising.")}</p>
       <h2>{t("Children and sensitive content")}</h2>
