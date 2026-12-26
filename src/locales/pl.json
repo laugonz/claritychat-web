@@ -78,7 +78,6 @@
   "Understand the pattern without pretending to read minds": "Zrozum schematy bez zgadywania cudzych myśli",
   "Context-first guides for analyzing texts, mixed signals, ghosting and concerning communication. Each one separates what a screenshot can show from what it cannot know.": "Poradniki dotyczące wiadomości, sprzecznych sygnałów, ghostingu i niepokojącej komunikacji. Wyjaśniają, co pokazuje zrzut ekranu, a co pozostaje poza nim.",
   "Last updated August 26, 2026": "Ostatnia aktualizacja: 26 sierpnia 2026 r",
-  "Last updated December 15, 2026": "Ostatnia aktualizacja: 15 grudnia 2026 r",
   "Privacy policy": "Polityka prywatności",
   "Clarity Chat processes the screenshots you choose to analyze. It does not use your conversations as an advertising product.": "Clarity Chat przetwarza zrzuty ekranu wybrane przez Ciebie do analizy. Nie wykorzystuje rozmów jako produktu reklamowego.",
   "Conversation analysis": "Analiza rozmowy",
@@ -548,5 +547,8 @@
   "Clarity Chat | AI Text Message Analyzer": "Clarity Chat | Analizuj rozmowy z pomocą AI",
   "AI text message analyzer for relationship clarity": "Zrozum swoje rozmowy z pomocą AI",
   "How to Analyze Text Messages | Clarity Chat": "Jak analizować wiadomości | Clarity Chat",
-  "And now the WhatsApp Wrapped too, with the full report.": "A teraz także WhatsApp Wrapped z pełnym raportem."
+  "And now the WhatsApp Wrapped too, with the full report.": "A teraz także WhatsApp Wrapped z pełnym raportem.",
+  "If you ask us to email you the link, we use your address for that message and one reminder at most, and then delete it. A fingerprint of it (a code that does not show the address) stays with the report.": "Jeśli poprosisz o link e-mailem, użyjemy adresu do tej wiadomości i najwyżej jednego przypomnienia, a potem go usuniemy. Przy raporcie zostaje odcisk (kod, który nie pokazuje adresu).",
+  "If you get a free report for sharing a card, we keep a fingerprint of your IP address, and of your email if you gave it, for 12 months. We use it only to give one free report per person. The card is made on your device and shows no names or messages.": "Jeśli dostaniesz darmowy raport za udostępnienie karty, przez 12 miesięcy przechowujemy odcisk twojego adresu IP oraz adresu e-mail, jeśli go podasz. Służy tylko do tego, by jedna osoba dostała jeden darmowy raport. Karta powstaje na twoim urządzeniu i nie pokazuje imion ani wiadomości.",
+  "Last updated December 26, 2026": "Ostatnia aktualizacja: 26 grudnia 2026 r"
 }

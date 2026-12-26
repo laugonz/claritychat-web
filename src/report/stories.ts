@@ -1,11 +1,12 @@
 // Builds the free "stories" from the stats. Every story is computed from the
 // whole chat on the device; nothing here calls the AI.
 import type { Stats } from "./chat";
+import { chatType, type ChatType } from "./chatType";
 import { loc, tr } from "./i18n";
 
 /** lock: a story whose answer is part of the paid report. Until they pay, the page shows `title`
  *  (a neutral question) and blurs the number, the body and (for silences) who broke each one. */
-export type Story = { kicker: string; big?: string; title: string; body: string; card: string; visual?: Visual; lock?: { title: string } };
+export type Story = { kicker: string; big?: string; title: string; body: string; card: string; visual?: Visual; lock?: { title: string }; /** The last one: what kind of chat this is, with its own card to share. */ ctype?: ChatType };
 export type Visual =
   | { type: "split"; rows: { name: string; value: number; label: string; mine: boolean }[] }
   | { type: "silences"; rows: { days: number; from: string; who: string }[] }
@@ -144,6 +145,11 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
     visual: { type: "words", groups: [
       ...(them ? [{ name: T, mine: false, items: [...them.topWords.map(w => w[0]), ...them.topEmojis.slice(0, 3).map(e => e[0])] }] : []),
       { name: tr("you"), mine: true, items: [...meP.topWords.map(w => w[0]), ...meP.topEmojis.slice(0, 3).map(e => e[0])] }] },
+  });
+  const type = chatType(s);
+  if (type) later.push({
+    kicker: tr("ct_k"), title: tr(`ct_${type.id}`), body: `${tr(`ct_${type.id}_s`)} <strong>${type.proof}.</strong>`,
+    card: tr(`ct_${type.id}`), ctype: type,
   });
   return [...out, ...later];
 }

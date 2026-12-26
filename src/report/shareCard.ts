@@ -1,6 +1,8 @@
 // Turns a story into a real 1080×1920 PNG (Instagram/TikTok story size) and
 // opens the phone's share sheet ("Save image" → gallery), or downloads it on desktop.
 import type { Story } from "./stories";
+import { clara, neutralCard, typeCard } from "./cardArt";
+import type { ChatType } from "./chatType";
 import { lang, tr } from "./i18n";
 
 const strip = (html: string) => html.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
@@ -30,6 +32,7 @@ export async function renderCard(story: Story): Promise<Blob> {
   const pad = 96, maxW = W - pad * 2;
   let y = 330;
   x.fillStyle = "#42c5ca"; x.font = '700 42px "Figtree", system-ui, sans-serif';
+  clara(x, W - pad - 120, 130, 130);
   x.fillText(tr("cardTop"), pad, 220);
   x.fillStyle = "#9fb3c8"; x.font = '700 38px "Figtree", system-ui, sans-serif';
   x.fillText(story.kicker.toUpperCase(), pad, y); y += 70;
@@ -47,18 +50,43 @@ export async function renderCard(story: Story): Promise<Blob> {
   return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("png"))), "image/png"));
 }
 
-/** Returns "shared" | "downloaded". */
-export async function shareCard(story: Story): Promise<string> {
-  const blob = await renderCard(story);
-  const file = new File([blob], tr("cardFile"), { type: "image/png" });
+/** Can this browser open the share sheet with an image? (Phones yes; some computers and in-app browsers no.) */
+export function canShareImage(): boolean {
+  if (typeof navigator === "undefined") return false;
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], text: tr("shareText", { u: `https://claritychat.app${lang() === "en" ? "" : "/" + lang()}/report/?utm_source=share_card` }) }); return "shared"; }
-    catch (e) { if ((e as Error).name === "AbortError") return "cancelled"; }
-  }
+  try { return !!nav.canShare?.({ files: [new File([""], "x.png", { type: "image/png" })] }); } catch { return false; }
+}
+
+/** The card with their chat type, or (null) the one that carries nothing from the chat. */
+export async function renderShare(type: ChatType | null): Promise<Blob> {
+  try { await Promise.all(['800 100px "Bricolage Grotesque"', '700 50px "Figtree"', '600 50px "Figtree"'].map(f => document.fonts?.load(f))); } catch { /* fonts optional */ }
+  const c = type ? typeCard(type) : neutralCard();
+  return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("png"))), "image/png"));
+}
+
+export function downloadImage(blob: Blob) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = tr("cardFile");
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+const reportLink = (source: string, ref?: string) =>
+  `https://claritychat.app${lang() === "en" ? "" : "/" + lang()}/report/?utm_source=${source}${ref ? `&g=${ref}` : ""}`;
+
+/** Opens the share sheet. "cancelled" if they close it; throws if it couldn't be opened. */
+export async function shareImage(blob: Blob, o: { source: string; ref?: string }): Promise<"shared" | "cancelled"> {
+  const file = new File([blob], tr("cardFile"), { type: "image/png" });
+  try { await navigator.share({ files: [file], text: tr("shareText", { u: reportLink(o.source, o.ref) }) }); return "shared"; }
+  catch (e) { if ((e as Error).name === "AbortError") return "cancelled"; throw e; }
+}
+
+/** Returns "shared" | "cancelled" | "downloaded". `ready`: a card already drawn (the chat type one). */
+export async function shareCard(story: Story, ready?: Blob): Promise<string> {
+  const blob = ready ?? await (story.ctype ? renderShare(story.ctype) : renderCard(story));
+  if (canShareImage()) {
+    try { return await shareImage(blob, { source: "share_card" }); } catch { /* couldn't open it: download instead */ }
+  }
+  downloadImage(blob);
   return "downloaded";
 }

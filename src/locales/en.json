@@ -102,7 +102,6 @@
   "Understand the pattern without pretending to read minds": "Understand the pattern without pretending to read minds",
   "Context-first guides for analyzing texts, mixed signals, ghosting and concerning communication. Each one separates what a screenshot can show from what it cannot know.": "Context-first guides for analyzing texts, mixed signals, ghosting and concerning communication. Each one separates what a screenshot can show from what it cannot know.",
   "Last updated August 26, 2026": "Last updated August 26, 2026",
-  "Last updated December 15, 2026": "Last updated December 15, 2026",
   "Privacy policy": "Privacy policy",
   "Clarity Chat processes the screenshots you choose to analyze. It does not use your conversations as an advertising product.": "Clarity Chat processes the screenshots you choose to analyze. It does not use your conversations as an advertising product.",
   "Conversation analysis": "Conversation analysis",
@@ -545,5 +544,8 @@
   "WhatsApp does not make one, but you can create your own: export the chat and upload it to claritychat.app/report/ to see your conversation's numbers as story cards, free.": "WhatsApp does not make one, but you can create your own: export the chat and upload it to claritychat.app/report/ to see your conversation's numbers as story cards, free.",
   "Do the statistics work for group chats?": "Do the statistics work for group chats?",
   "Clarity Chat is built for conversations between two people. For a group, export the individual chat with the person you are interested in.": "Clarity Chat is built for conversations between two people. For a group, export the individual chat with the person you are interested in.",
-  "And now the WhatsApp Wrapped too, with the full report.": "And now the WhatsApp Wrapped too, with the full report."
+  "And now the WhatsApp Wrapped too, with the full report.": "And now the WhatsApp Wrapped too, with the full report.",
+  "If you ask us to email you the link, we use your address for that message and one reminder at most, and then delete it. A fingerprint of it (a code that does not show the address) stays with the report.": "If you ask us to email you the link, we use your address for that message and one reminder at most, and then delete it. A fingerprint of it (a code that does not show the address) stays with the report.",
+  "If you get a free report for sharing a card, we keep a fingerprint of your IP address, and of your email if you gave it, for 12 months. We use it only to give one free report per person. The card is made on your device and shows no names or messages.": "If you get a free report for sharing a card, we keep a fingerprint of your IP address, and of your email if you gave it, for 12 months. We use it only to give one free report per person. The card is made on your device and shows no names or messages.",
+  "Last updated December 26, 2026": "Last updated December 26, 2026"
 }

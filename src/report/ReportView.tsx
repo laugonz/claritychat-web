@@ -349,10 +349,12 @@ function useStickyPay(active: boolean, target = ".rp-paywall .rp-main") {
   return active && show;
 }
 
-export function ReportView({ report, viz, counts, onPay, paying, payError, payNote, onEmail, example, ctaHref, question, relation }: {
+export function ReportView({ report, viz, counts, onPay, paying, payError, payNote, onEmail, example, ctaHref, question, relation, gift }: {
   report: Report; viz: Viz | null; counts?: Record<string, Record<string, number>>;
   onPay: () => void; paying: boolean; payError?: string; payNote?: string; onEmail?: (email: string) => Promise<boolean>;
   example?: boolean; ctaHref?: string; question?: string; relation?: string;
+  /** "Share and it's free" box, under the pay button (only after coming back from the payment). */
+  gift?: ReactNode;
 }) {
   // The app is iPhone-only: after hydration, hide its mention on Android (no SSR mismatch).
   const [notAndroid, setNotAndroid] = useState(false);
@@ -395,6 +397,7 @@ export function ReportView({ report, viz, counts, onPay, paying, payError, payNo
             <p className="rp-hint rp-waiver">{tr("r_waiver")}</p>
             {payNote && !payError && <p className="rp-pay-note" role="status">{payNote}</p>}
             {payError && <p className="rp-error" role="alert">{payError}</p>}
+            {gift}
             <p className="rp-hint" style={{ textAlign: "center" }}>{tr("r_payNote")}</p>
             <p className="rp-hint" style={{ textAlign: "center" }}>{tr("r_privacy")}</p>
             {notAndroid && <p className="rp-hint rp-app-alt">{tr("r_appAlt")} <a href={appStoreLink(example ? "web_wrapped_example" : "web_wrapped_paywall")} target="_blank" rel="noopener">{tr("r_appLink")}</a></p>}
@@ -406,7 +409,7 @@ export function ReportView({ report, viz, counts, onPay, paying, payError, payNo
         <>
           {viz && (viz.stories?.length || viz.weekdays) ? <><Numbers viz={viz} /><div className="rp-eyebrow" style={{ paddingTop: 30 }}>{tr("r_meaning")}</div></> : null}
           {report.chapters.map((c, i) => (
-            <article key={i} className="rp-chapter">
+            <article key={i} className="rp-chapter" data-ch>
               {chapterHead(c, i)}
               <Body c={c} i={i} viz={viz} counts={counts} />
               {c.message_suggestion && !report.safety?.concern && <div className="rp-suggest"><span>{tr(relation === "ex" ? "r_suggestEx" : "r_suggest")}</span><div className="rp-m me">{c.message_suggestion}</div>

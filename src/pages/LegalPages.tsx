@@ -19,7 +19,7 @@ function LegalLayout({ eyebrow, title, children }: { eyebrow: string; title: str
 export function PrivacyPage() {
   const { t } = useLocale();
   return (
-    <LegalLayout eyebrow={t("Last updated December 15, 2026")} title={t("Privacy policy")}>
+    <LegalLayout eyebrow={t("Last updated December 26, 2026")} title={t("Privacy policy")}>
       <p className="legal-lead">{t("Clarity Chat processes the screenshots you choose to analyze. It does not use your conversations as an advertising product.")}</p>
       <h2>{t("Conversation analysis")}</h2>
       <p>{t("Selected screenshots are sent securely to Clarity Chat’s analysis service so the app can extract visible messages and produce a report. The published Clarity Chat privacy commitment states that conversations are processed once and are not stored, shared, reused or sold for advertising.")}</p>
@@ -29,6 +29,8 @@ export function PrivacyPage() {
       <p>{t("Only if you ask for the written report, a selection of messages and the statistics are sent to our server and to Anthropic (Claude) to write it. The selection is not stored or used to train models. The finished report is kept for 30 days so you can open it with its private link, and then deleted.")}</p>
       <p>{t("Web payments are processed by Stripe. Clarity Chat does not receive your card details. Stripe sends you the receipt and invoice by email.")}</p>
       <p>{t("After a purchase we use the email you give Stripe once, to send you the link to your report. It is sent through Resend (EU servers) and we don't keep it or use it for marketing.")}</p>
+      <p>{t("If you ask us to email you the link, we use your address for that message and one reminder at most, and then delete it. A fingerprint of it (a code that does not show the address) stays with the report.")}</p>
+      <p>{t("If you get a free report for sharing a card, we keep a fingerprint of your IP address, and of your email if you gave it, for 12 months. We use it only to give one free report per person. The card is made on your device and shows no names or messages.")}</p>
       <h2>{t("Information on your device")}</h2>
       <p>{t("The app may keep settings, usage limits and purchase entitlement information needed to operate. Apple processes App Store purchases and subscriptions; Clarity Chat does not receive your payment-card details.")}</p>
       <h2>{t("Service providers")}</h2>

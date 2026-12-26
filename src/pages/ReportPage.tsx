@@ -5,8 +5,10 @@ import { Numbers, ReportView, SaveLink, type Report } from "../report/ReportView
 import { Clara } from "../report/Mascot";
 import { LockNote, StoryVisual, fakeNum, fakeText } from "../report/StoryVisual";
 import { shareCard } from "../report/shareCard";
+import { GiftOffer, type GiftResult } from "../report/GiftOffer";
+import { useCard } from "../report/useCard";
 import { buildStories, waitingLines, type Story } from "../report/stories";
-import { appStoreLink, homePath, loc, setLang, tr } from "../report/i18n";
+import { appStoreLink, homePath, loc, sendHint, setLang, tr } from "../report/i18n";
 import { exampleFor, exampleHref } from "../report/examples";
 import "../report/report.css";
 
@@ -137,6 +139,10 @@ function ReportFlow() {
   const unlocked = !!report && !report.chapters.some(c => (c as { locked?: boolean }).locked);
   const [payNote, setPayNote] = useState("");          // back from Stripe without paying   // paid, the full chapters are still being written
   const [payError, setPayError] = useState("");
+  // Back from the payment without paying, and the server offers "share your Wrapped and it's free". Once per device.
+  const [giftOffer, setGiftOffer] = useState(false);
+  const [giftLeft, setGiftLeft] = useState<{ n: number; cap: number }>();   // "only 10 a day, 7 left today"
+  const [gifted, setGifted] = useState(false);   // this report is open because they shared
 
   // One "visit" ping per browser session → Telegram (country from time zone, source from referrer). Nothing stored.
   useEffect(() => {
@@ -162,7 +168,10 @@ function ReportFlow() {
       }
     } catch { /* ignore */ }
     const utm = new URLSearchParams(location.search).get("utm_source");
-    track("page_view", { source: (utm || ref || "directo").slice(0, 60) });
+    // Came from an image shared for a free report: which one (random tag), leaving out whoever shared it.
+    const g = new URLSearchParams(location.search).get("g") ?? "";
+    const fromGift = /^[0-9a-f]{10}$/.test(g) && g !== store.get("rp-gift-ref");
+    track("page_view", { source: (utm || ref || "directo").slice(0, 60), ...(fromGift ? { gift: g } : {}) });
     if (!INTERNAL) fetch(`${API}/chat/visit`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, ref: utm || ref, sid: SID, quiet }) }).catch(() => {});
   }, []);
@@ -198,10 +207,12 @@ function ReportFlow() {
         if (r.status === 404) { setReportError(tr("errGone")); return; }
         const d = await r.json();
         if (d.viz) setViz(d.viz);
+        setGifted(!!d.gifted && !d.paid);
+        setGiftLeft(d.gift_left ? { n: d.gift_left, cap: d.gift_cap } : undefined);
         // "preview" = the free beginning + every chapter title, ready in seconds: enough to read and pay.
         const viewable = d.status === "ready" || d.status === "preview";
-        if (viewable && d.paid && d.status !== "ready") setFinishing(true);   // paid: wait for the full chapters
-        else if (viewable) { if (k > 0) track("report_ready"); setFinishing(false); setReport(d.report); return; }
+        if (viewable && (d.paid || d.gifted) && d.status !== "ready") setFinishing(true);   // paid (or a gift): wait for the full chapters
+        else if (viewable) { if (k > 0) track("report_ready"); setFinishing(false); setGiftOffer(!!d.gift_offer && !store.get("rp-gift")); setReport(d.report); return; }
         if (d.status === "error") { setReportError(tr("errGen")); return; }
       } catch { /* network blip: keep polling */ }
       await new Promise(res => setTimeout(res, k < 15 ? 2000 : 4000));   // the preview takes seconds: look often at first
@@ -212,6 +223,7 @@ function ReportFlow() {
   async function startReport(given?: boolean, retry = false) {
     if (!chat || !stats || !(given ?? consent) || (reportId && !retry)) return;
     const v = { ...buildViz(stats, me), stories: buildStories(stats, me) }; setViz(v);
+    store.set("rp-rel", relation);   // on this device only: who to suggest sending the card to, after the trip to the payment
     const sample = sampleChat(chat, stats);
     const lang = reportLang || pageLang();
     const fmt = (d: Date) => d.toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric" });
@@ -248,6 +260,19 @@ function ReportFlow() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [report]);
+
+  // A gifted report: did they really read it? From the 2nd chapter on, and to the end. Once each per device.
+  useEffect(() => {
+    if (!gifted || !unlocked || step !== "report" || finishing) return;
+    const marks = ([["start", document.querySelectorAll(".rp-letter .rp-chapter[data-ch]")[1]], ["end", document.querySelector(".rp-letter .rp-signoff")]] as const)
+      .filter(([k, el]) => el && !store.get(`rp-gift-${k}`));
+    const io = new IntersectionObserver(es => { for (const e of es) {
+      const m = e.isIntersecting && marks.find(x => x[1] === e.target);
+      if (m) { io.unobserve(e.target); store.set(`rp-gift-${m[0]}`, "1"); track("gift_read", { value: m[0] }); }
+    } });
+    marks.forEach(([, el]) => io.observe(el!));
+    return () => io.disconnect();
+  }, [gifted, unlocked, step, finishing, report]);
 
   // Funnel: did they see the paywall, or the full report?
   const seenRef = useRef("");
@@ -291,7 +316,10 @@ function ReportFlow() {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted) return;
       setPaying(false);
-      if (wentToPay.current) { wentToPay.current = false; track("checkout_cancel", { from: "back" }); }
+      if (wentToPay.current) { wentToPay.current = false; track("checkout_cancel", { from: "back" });
+        // Ask again: they may have paid after all, or there may be something to offer now.
+        const id = new URLSearchParams(location.search).get("r"); if (id) poll(id);
+      }
     };
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
@@ -300,14 +328,34 @@ function ReportFlow() {
   // Back from Stripe without paying: land on the pay button (with "nothing was charged"), not at the top.
   useEffect(() => {
     if (!payNote || !report) return;
-    const raf = requestAnimationFrame(() => document.querySelector(".rp-paywall")?.scrollIntoView({ block: "start" }));
+    const raf = requestAnimationFrame(() => document.querySelector(giftOffer ? ".rp-paywall .rp-main" : ".rp-paywall")?.scrollIntoView({ block: "start" }));   // with a gift to offer: from the price down, so it's seen
     return () => cancelAnimationFrame(raf);
   }, [payNote, report]);
+
+  /** They shared their card: the server opens this report for free. */
+  async function claimGift(): Promise<GiftResult> {
+    try {
+      const r = await fetch(`${API}/chat/report/${reportId}/gift`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ internal: INTERNAL }) });
+      // 409: this connection or email already had one. 403: the offer ran out meanwhile.
+      if (r.status === 409 || r.status === 403) return "used";
+      if (!r.ok) return "error";
+      const d = await r.json();
+      store.set("rp-gift", "1"); setGifted(!!d.gifted);
+      setGiftOffer(false); setPayNote("");
+      if (d.viz) setViz(d.viz);
+      if (d.status === "ready") setReport(d.report);
+      else { setFinishing(true); poll(reportId); }   // the full chapters are still being written
+      setTimeout(() => window.scrollTo({ top: 0, behavior: "instant" }), 50);   // once the whole report has replaced the paywall
+      return "open";
+    } catch { return "error"; }
+  }
 
   async function sendLink(email: string): Promise<boolean> {
     try {
       const r = await fetch(`${API}/chat/report/${reportId}/email`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
       if (r.ok) track("faq_open", { from: "email_link" });
+      // That email may have had its free report already: take the offer away before they share for nothing.
+      if (r.ok && giftOffer) fetch(`${API}/chat/report/${reportId}`).then(x => x.json()).then(d => { if (!d.gift_offer) setGiftOffer(false); }).catch(() => {});
       return r.ok;
     } catch { return false; }
   }
@@ -464,13 +512,14 @@ function ReportFlow() {
             onDone={(given: boolean) => { setConsent(given); startReport(given); setStep("stories"); }} />
         )}
 
-        {step === "stories" && (stats || viz?.stories) && <Stories gate={!unlocked && !finishing} note={demo ? tr("demoBanner") : undefined} endLabel={demo || (!consent && !reportId) ? tr("seeAllNumbers") : undefined} stories={stats ? buildStories(stats, me, demo || (!consent && !reportId)) : (viz!.stories as Story[])} lines={consent && stats && !report ? waitingLines(stats, me) : []} ready={!!report} onDone={() => setStep("report")} />}
+        {step === "stories" && (stats || viz?.stories) && <Stories relation={demo ? "" : relation || store.get("rp-rel") || ""} gate={!unlocked && !finishing} note={demo ? tr("demoBanner") : undefined} endLabel={demo || (!consent && !reportId) ? tr("seeAllNumbers") : undefined} stories={stats ? buildStories(stats, me, demo || (!consent && !reportId)) : (viz!.stories as Story[])} lines={consent && stats && !report ? waitingLines(stats, me) : []} ready={!!report} onDone={() => setStep("report")} />}
 
         {step === "report" && (
           <section className="rp-screen rp-pad rp-letter">
             {report && (stats || viz?.stories?.length) ? <button className="rp-stories-again" onClick={() => setStep("stories")}>{tr("seeStories")}</button> : null}
             {finishing ? <WaitScreen lines={[tr("finishing")]} paid />
-              : shown ? <ReportView report={shown} viz={viz} counts={counts} onPay={pay} paying={paying} payError={payError} payNote={payNote} onEmail={sendLink} question={question} relation={relation} />
+              : shown ? <ReportView report={shown} viz={viz} counts={counts} onPay={pay} paying={paying} payError={payError} payNote={payNote} onEmail={sendLink} question={question} relation={relation}
+                  gift={giftOffer ? <GiftOffer type={((viz?.stories ?? []) as Story[]).find(s => s.ctype)?.ctype} relation={relation || store.get("rp-rel") || ""} left={giftLeft} onShared={claimGift} track={track} /> : undefined} />
               : reportError ? <><h1>{tr("oops")}</h1><p className="rp-error" role="alert">{reportError}</p>
                   {stats && chat && <button className="rp-btn rp-main" onClick={() => { setReportError(""); setReportId(""); startReport(true, true); }}>{tr("retry")}</button>}</>
               : demo && stats ? <>
@@ -556,7 +605,7 @@ function confetti(c: HTMLCanvasElement | null) {
 }
 
 /** gate: not paid yet → stories with a `lock` show their neutral question, blurred answer and "see it with the report". */
-function Stories({ stories, lines, ready, onDone, note, endLabel, gate }: { stories: Story[]; lines: string[]; ready: boolean; onDone: () => void; note?: string; endLabel?: string; gate?: boolean }) {
+function Stories({ stories, lines, ready, onDone, note, endLabel, gate, relation }: { relation?: string; stories: Story[]; lines: string[]; ready: boolean; onDone: () => void; note?: string; endLabel?: string; gate?: boolean }) {
   const line = useRotating(lines, 3200);
   const [i, setI] = useState(0);
   const finish = () => { track("stories_done", { count: Math.min(i + 1, stories.length) }); onDone(); };
@@ -566,8 +615,9 @@ function Stories({ stories, lines, ready, onDone, note, endLabel, gate }: { stor
   const [saved, setSaved] = useState("");
   const canShareFiles = typeof navigator !== "undefined" && !!(navigator as Navigator & { canShare?: (d: ShareData) => boolean }).canShare?.({ files: [new File([""], "x.png", { type: "image/png" })] });
   const s = stories[i];
+  const typeCard = useCard(s.ctype ?? null, !!s.ctype);   // the last one: their chat type, ready to share
   useEffect(() => {
-    if (paused || sharing) return;
+    if (paused || sharing || s.ctype) return;   // the last card waits: it's the one to share
     const t = setTimeout(() => (i < stories.length - 1 ? setI(i + 1) : finish()), 6500);
     return () => clearTimeout(t);
   }, [i, paused, sharing, stories.length, onDone]);
@@ -589,9 +639,11 @@ function Stories({ stories, lines, ready, onDone, note, endLabel, gate }: { stor
       <div className="rp-slide" key={i}>
         <div className="rp-kicker">{s.kicker}</div>
         {s.big && <div className={`rp-num${locked ? " rp-blur" : ""}`} aria-hidden={locked || undefined}>{locked ? fakeNum(s.big) : s.big}</div>}
+        {s.ctype && typeCard.url ? <img className="rp-type-card" src={typeCard.url} alt={typeCard.alt} width={1080} height={1920} /> : <>
         <h2 dangerouslySetInnerHTML={{ __html: locked ? s.lock!.title : s.title }} />
         {visual}
         {s.body && !locked && <p dangerouslySetInnerHTML={{ __html: s.body }} />}
+        </>}
         {locked && <><p className="rp-blur" aria-hidden="true">{fakeText(9, i + 3)}</p><LockNote /></>}
       </div>
       <div className="rp-wm">claritychat.app</div>
@@ -606,14 +658,18 @@ function Stories({ stories, lines, ready, onDone, note, endLabel, gate }: { stor
       {sharing && (
         <div className="rp-sheet" onClick={() => setSharing(false)}>
           <div className="rp-sheet-in" onClick={e => e.stopPropagation()}>
-            <div className="rp-card916">
+            {s.ctype && typeCard.url ? <>
+              <img className="rp-type-card rp-type-mini" src={typeCard.url} alt={typeCard.alt} width={1080} height={1920} />
+              {sendHint(relation) && <p className="rp-type-hint">{sendHint(relation)}</p>}
+              <p className="rp-hint" style={{ textAlign: "center" }}>{tr("giftTag")}</p>
+            </> : <div className="rp-card916">
               <div className="k">{tr("cardHead")}</div>
               <div className="t" dangerouslySetInnerHTML={{ __html: s.card }} />
               <div className="f"><span>claritychat.app</span><span>{tr("yours")}</span></div>
-            </div>
+            </div>}
             <button className="rp-btn rp-main" disabled={saving} onClick={async () => {
               setSaving(true);
-              try { const r = await shareCard(s); track("share_card", { value: r }); setSaved(r === "downloaded" ? tr("imgDownloaded") : r === "shared" ? tr("done") : ""); }
+              try { const r = await shareCard(s, typeCard.blob); track("share_card", { value: r, ...(s.ctype ? { from: s.ctype.id } : {}) }); setSaved(r === "downloaded" ? tr("imgDownloaded") : r === "shared" ? tr("done") : ""); }
               catch { setSaved(tr("imgFail")); }
               setSaving(false);
             }}>{saving ? tr("imgMaking") : canShareFiles ? tr("imgShare") : tr("imgDownload")}</button>
