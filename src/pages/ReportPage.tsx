@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { unzipSync } from "fflate";
 import { buildViz, computeStats, countTerms, parseChat, safeName, sampleChat, statsForPrompt, verifyQuotes, type ParsedChat, type Stats, type Viz } from "../report/chat";
+import { draft } from "../report/draft";
 import { Numbers, ReportView, SaveLink, type Report } from "../report/ReportView";
 import { Clara } from "../report/Mascot";
 import { LockNote, StoryVisual, fakeNum, fakeText } from "../report/StoryVisual";
@@ -135,6 +136,10 @@ function ReportFlow() {
   const [paying, setPaying] = useState(false);
   const wentToPay = useRef(false);
   const [finishing, setFinishing] = useState(false);
+  // The full report is only written once it's open, from the messages kept in this browser (see draft.ts).
+  const [afterPay, setAfterPay] = useState(false);
+  const [needChat, setNeedChat] = useState<"" | "pay" | "open">("");   // they aren't here (another device…): ask for the chat again, before paying or after
+  const fullAt = useRef(0);
   // Paid (the report came back with no locked chapter): every story and stat shows unblurred.
   const unlocked = !!report && !report.chapters.some(c => (c as { locked?: boolean }).locked);
   const [payNote, setPayNote] = useState("");          // back from Stripe without paying   // paid, the full chapters are still being written
@@ -200,13 +205,37 @@ function ReportFlow() {
     })();
   }, []);
 
+  /** Sends the messages so the full report gets written. "none": this browser doesn't have them. */
+  async function sendForFull(id: string): Promise<"ok" | "none" | "retry"> {
+    const body = draft.get(id);
+    if (!body) return "none";
+    try {
+      const r = await fetch(`${API}/chat/report/${id}/full`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (r.ok) fullAt.current = Date.now();
+      return r.ok ? "ok" : "retry";
+    } catch { return "retry"; }
+  }
+
   async function poll(id: string) {
+    let sent = false, tries = 0;
     for (let k = 0; k < 90; k++) {
       try {
         const r = await fetch(`${API}/chat/report/${id}`);
         if (r.status === 404) { setReportError(tr("errGone")); return; }
         const d = await r.json();
         if (d.viz) setViz(d.viz);
+        setAfterPay(!!d.full_after_pay);
+        if (d.status === "ready") draft.remove(id);
+        if (d.needs_chat) {
+          const res = sent || tries >= 4 ? "failed" : await sendForFull(id);
+          if (res === "ok") sent = true;
+          else if (res === "retry") tries++;
+          else {   // no messages here, or it was written and failed: never leave someone who has paid on an endless wait
+            setFinishing(false); setReport(null);
+            if (res === "none") setNeedChat("open"); else setReportError(tr("errPaidGen"));
+            return;
+          }
+        }
         setGifted(!!d.gifted && !d.paid);
         setGiftLeft(d.gift_left ? { n: d.gift_left, cap: d.gift_cap } : undefined);
         // "preview" = the free beginning + every chapter title, ready in seconds: enough to read and pay.
@@ -220,24 +249,45 @@ function ReportFlow() {
     setReportError(tr("errSlow"));
   }
 
+  /** Everything the report is written from. */
+  function reportBody(chat: ParsedChat, stats: Stats, me: string, v: Viz, relation: string) {
+    const fmt = (d: Date) => d.toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric" });
+    return {
+      userName: safeName(me, chat.participants), relation: relLabel(relation), question, context, language: reportLang || pageLang(), sid: SID, internal: INTERNAL,
+      historyNote: stats.historyMayBeIncomplete ? tr("historyNote", { d: fmt(stats.first) }) : "",
+      stats: JSON.stringify(statsForPrompt(stats, chat.participants)), transcript: sampleChat(chat, stats).transcript, viz: maskNames(JSON.stringify(v), chat.participants),
+    };
+  }
+
+  /** The chat again, for a report whose messages aren't in this browser. Null if fine, or what to tell them. */
+  async function giveChatAgain(file: File): Promise<string | null> {
+    try {
+      const parsed = parseChat(await readExport(file));
+      const names = parsed.participants, meP = names.find(p => safeName(p, names) === viz?.me);
+      if (!meP || !names.some(p => p !== meP && safeName(p, names) === viz?.other)) return tr("needChatOther");
+      const st = computeStats(parsed);
+      if (!draft.save(reportId, reportBody(parsed, st, meP, buildViz(st, meP), relation || store.get("rp-rel") || ""))) return tr("needChatFail");
+      const then = needChat; setNeedChat("");
+      if (then === "pay") pay(); else { setFinishing(true); poll(reportId); }
+      return null;
+    } catch { return tr("needChatFail"); }
+  }
+
   async function startReport(given?: boolean, retry = false) {
     if (!chat || !stats || !(given ?? consent) || (reportId && !retry)) return;
     const v = { ...buildViz(stats, me), stories: buildStories(stats, me) }; setViz(v);
     store.set("rp-rel", relation);   // on this device only: who to suggest sending the card to, after the trip to the payment
-    const sample = sampleChat(chat, stats);
-    const lang = reportLang || pageLang();
-    const fmt = (d: Date) => d.toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric" });
+    const body = reportBody(chat, stats, me, v, relation);
+    // Only leave the full report for after paying if this browser really keeps the messages.
+    const kept = draft.save("new", body);
     try {
       const r = await fetch(`${API}/chat/report`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userName: safeName(me, chat.participants), relation: relLabel(relation), question, context, language: lang, sid: SID, internal: INTERNAL,
-          historyNote: stats.historyMayBeIncomplete ? tr("historyNote", { d: fmt(stats.first) }) : "",
-          stats: JSON.stringify(statsForPrompt(stats, chat.participants)), transcript: sample.transcript, viz: maskNames(JSON.stringify(v), chat.participants),
-        }),
+        body: JSON.stringify({ ...body, fullAfterPay: kept }),
       });
       if (!r.ok) throw new Error(String(r.status));
       const { id } = await r.json();
+      if (kept) { draft.remove("new"); draft.save(id, body); }
       track("report_requested", { msgs: bucket(stats.total) });
       store.set("rp-last", JSON.stringify({ id, ts: Date.now() }));
       setReportId(id); reqAt.current = Date.now();
@@ -361,6 +411,8 @@ function ReportFlow() {
   }
 
   async function pay() {
+    // Never charge for a report we couldn't write: the messages must be here first.
+    if (afterPay && !draft.get(reportId)) { setNeedChat("pay"); return; }
     at("stripe");
     setPaying(true); setPayError(""); track("checkout_click");
     try {
@@ -517,7 +569,8 @@ function ReportFlow() {
         {step === "report" && (
           <section className="rp-screen rp-pad rp-letter">
             {report && (stats || viz?.stories?.length) ? <button className="rp-stories-again" onClick={() => setStep("stories")}>{tr("seeStories")}</button> : null}
-            {finishing ? <WaitScreen lines={[tr("finishing")]} paid />
+            {finishing ? <WaitScreen lines={[tr("finishing")]} startedAt={fullAt.current || undefined} paid />
+              : needChat ? <NeedChat paid={needChat === "open"} onFile={giveChatAgain} onBack={needChat === "pay" ? () => setNeedChat("") : undefined} />
               : shown ? <ReportView report={shown} viz={viz} counts={counts} onPay={pay} paying={paying} payError={payError} payNote={payNote} onEmail={sendLink} question={question} relation={relation}
                   gift={giftOffer ? <GiftOffer type={((viz?.stories ?? []) as Story[]).find(s => s.ctype)?.ctype} relation={relation || store.get("rp-rel") || ""} left={giftLeft} onShared={claimGift} track={track} /> : undefined} />
               : reportError ? <><h1>{tr("oops")}</h1><p className="rp-error" role="alert">{reportError}</p>
@@ -547,6 +600,27 @@ function ReportFlow() {
           </section>
         )}
       </div>
+    </div>
+  );
+}
+
+/** This browser doesn't have the messages the full report is written from. */
+function NeedChat({ paid, onFile, onBack }: { paid: boolean; onFile: (f: File) => Promise<string | null>; onBack?: () => void }) {
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="rp-wait">
+      <Clara size={88} mood="soft" />
+      <h1>{tr(paid ? "needChatPaidTitle" : "needChatTitle")}</h1>
+      <p>{tr("needChatBody")}</p>
+      {err && <p className="rp-error" role="alert">{err}</p>}
+      <input ref={input} type="file" hidden onChange={async e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        setErr(""); setBusy(true); const problem = await onFile(f);
+        if (problem) { setErr(problem); setBusy(false); if (input.current) input.current.value = ""; }
+      }} />
+      <button className="rp-btn rp-main" disabled={busy} onClick={() => input.current?.click()}>{tr("needChatBtn")}</button>
+      {onBack && <button className="rp-linkbtn" onClick={onBack}>{tr("needChatBack")}</button>}
     </div>
   );
 }
@@ -844,14 +918,16 @@ function useRotating(lines: string[], ms: number) {
   return lines[k] ?? "";
 }
 
+const EXPECTED_FULL_S = 90;   // the full report, written after paying (half take under 80 s, 9 in 10 under 101 s)
 const EXPECTED_S = 20;   // the free preview (beginning + chapter titles) usually takes 10–20 s
 function WaitScreen({ lines, startedAt, paid }: { lines: string[]; startedAt?: number; paid?: boolean }) {
   const line = useRotating(lines, 3200);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const expected = paid ? EXPECTED_FULL_S : EXPECTED_S;
   const el = startedAt ? (now - startedAt) / 1000 : 0;
-  const left = Math.max(0, Math.round((EXPECTED_S - el) / 5) * 5);
-  const pct = startedAt ? Math.min(96, 4 + (el / EXPECTED_S) * 92) : 10;
+  const left = Math.max(0, Math.round((expected - el) / 5) * 5);
+  const pct = startedAt ? Math.min(96, 4 + (el / expected) * 92) : 10;
   return (
     <div className="rp-wait">
       <Clara size={88} mood="soft" />

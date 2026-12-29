@@ -27,6 +27,7 @@ export function PrivacyPage() {
       <h2>{t("Whole-chat report (web)")}</h2>
       <p>{t("When you upload a WhatsApp export on claritychat.app, the file is read and the statistics are calculated in your browser. The chat file is not uploaded to our servers.")}</p>
       <p>{t("Only if you ask for the written report, a selection of messages and the statistics are sent to our server and to Anthropic (Claude) to write it. The selection is not stored or used to train models. The finished report is kept for 30 days so you can open it with its private link, and then deleted.")}</p>
+      <p>{t("The selection also stays in your own browser until the full report is written, for 30 days at most, because we only write the full report once you have paid for it.")}</p>
       <p>{t("Web payments are processed by Stripe. Clarity Chat does not receive your card details. Stripe sends you the receipt and invoice by email.")}</p>
       <p>{t("After a purchase we use the email you give Stripe once, to send you the link to your report. It is sent through Resend (EU servers) and we don't keep it or use it for marketing.")}</p>
       <p>{t("If you ask us to email you the link, we use your address for that message and one reminder at most, and then delete it. A fingerprint of it (a code that does not show the address) stays with the report.")}</p>
