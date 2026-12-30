@@ -92,6 +92,7 @@ export function parseChat(raw: string): ParsedChat {
 export type Person = {
   name: string; messages: number; share: number; words: number; wordsPerMessage: number; media: number;
   started: number; closed: number; medianReplyMin: number | null; topEmojis: [string, number][];
+  /** Emojis this person uses clearly more than the rest (never on two people's lists). */ ownEmojis: string[];
   topWords: [string, number][]; laughs: number; loveYou: number; firstLoveYou: Date | null;
 };
 export type Silence = { from: Date; to: Date; days: number; brokenBy: string };
@@ -158,11 +159,14 @@ export function computeStats(chat: ParsedChat): Stats {
   for (const m of all) if (m.kind === "text")
     for (const w of words(m.text)) if (w.length > 3 && !STOP.has(w) && !isLaugh(w) && !/^\d+$/.test(w) && !w.startsWith("http"))
       (wc[m.author] ??= {})[w] = ((wc[m.author] ??= {})[w] ?? 0) + 1;
-  const distinctive = (name: string): [string, number][] => {
-    const mine = wc[name] ?? {}; const rest: Record<string, number> = {};
-    for (const [n, c] of Object.entries(wc)) if (n !== name) for (const [w, k] of Object.entries(c)) rest[w] = (rest[w] ?? 0) + k;
+  const ec: Record<string, Record<string, number>> = {};
+  for (const m of all) if (m.kind === "text") for (const e of m.text.match(EMOJI) ?? []) (ec[m.author] ??= {})[e] = (ec[m.author][e] ?? 0) + 1;
+  /** What `name` uses more than the others do. minRatio: how many times more, relative to how much each one writes. */
+  const distinctive = (counts: typeof wc, name: string, minRatio: number): [string, number][] => {
+    const mine = counts[name] ?? {}; const rest: Record<string, number> = {};
+    for (const [n, c] of Object.entries(counts)) if (n !== name) for (const [w, k] of Object.entries(c)) rest[w] = (rest[w] ?? 0) + k;
     const nM = Math.max(1, Object.values(mine).reduce((a, b) => a + b, 0)), nR = Math.max(1, Object.values(rest).reduce((a, b) => a + b, 0));
-    return Object.entries(mine).filter(([, c]) => c >= 3)
+    return Object.entries(mine).filter(([w, c]) => c >= 3 && (!rest[w] || (c / nM) / (rest[w] / nR) >= minRatio))
       .map(([w, c]) => [w, c, Math.sqrt(c) * Math.log(Math.max((c / nM) / (((rest[w] ?? 0) + 1) / nR), 1))] as const)
       .sort((a, b) => b[2] - a[2]).slice(0, 5).map(([w, c]) => [w, c]);
   };
@@ -170,10 +174,9 @@ export function computeStats(chat: ParsedChat): Stats {
   const people: Person[] = chat.participants.filter(p => all.some(m => m.author === p)).map(name => {
     const mine = all.filter(m => m.author === name), textual = mine.filter(m => m.kind === "text");
     const w = textual.reduce((a, m) => a + words(m.text).length, 0);
-    const emo: Record<string, number> = {};
+    const emo = ec[name] ?? {};
     let laughs = 0, love = 0, firstLove: Date | null = null;
     for (const m of textual) {
-      for (const e of m.text.match(EMOJI) ?? []) emo[e] = (emo[e] ?? 0) + 1;
       if (words(m.text).some(isLaugh)) laughs++;
       if (LOVE.test(m.text)) { love++; firstLove ??= m.date; }
     }
@@ -182,7 +185,8 @@ export function computeStats(chat: ParsedChat): Stats {
       name, messages: mine.length, share: mine.length / total, words: w, wordsPerMessage: textual.length ? w / textual.length : 0,
       media: mine.filter(m => m.kind === "media").length, started: started[name] ?? 0, closed: closed[name] ?? 0,
       medianReplyMin: r.length ? r[Math.floor(r.length / 2)] : null,
-      topEmojis: Object.entries(emo).sort((a, b) => b[1] - a[1]).slice(0, 5), topWords: distinctive(name),
+      topEmojis: Object.entries(emo).sort((a, b) => b[1] - a[1]).slice(0, 5), topWords: distinctive(wc, name, 1.01),
+      ownEmojis: distinctive(ec, name, 2).slice(0, 3).map(e => e[0]),
       laughs, loveYou: love, firstLoveYou: firstLove,
     };
   }).sort((a, b) => b.messages - a.messages);

@@ -143,8 +143,8 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
       ? tr("s_words_b", { T, a: dec(them.medianReplyMin), b: dec(meP.medianReplyMin) }) : "",
     card: them ? tr("s_words_c", { a: esc(them.topWords[0]?.[0] ?? "…"), b: esc(meP.topWords[0]?.[0] ?? "…") }) : tr("s_words_c_solo"),
     visual: { type: "words", groups: [
-      ...(them ? [{ name: T, mine: false, items: [...them.topWords.map(w => w[0]), ...them.topEmojis.slice(0, 3).map(e => e[0])] }] : []),
-      { name: tr("you"), mine: true, items: [...meP.topWords.map(w => w[0]), ...meP.topEmojis.slice(0, 3).map(e => e[0])] }] },
+      ...(them ? [{ name: T, mine: false, items: [...them.topWords.map(w => w[0]), ...them.ownEmojis] }] : []),
+      { name: tr("you"), mine: true, items: [...meP.topWords.map(w => w[0]), ...(them ? meP.ownEmojis : meP.topEmojis.slice(0, 3).map(e => e[0]))] }] },
   });
   const type = chatType(s);
   if (type) later.push({
