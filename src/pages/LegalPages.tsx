@@ -19,7 +19,7 @@ function LegalLayout({ eyebrow, title, children }: { eyebrow: string; title: str
 export function PrivacyPage() {
   const { t } = useLocale();
   return (
-    <LegalLayout eyebrow={t("Last updated December 29, 2026")} title={t("Privacy policy")}>
+    <LegalLayout eyebrow={t("Last updated December 30, 2026")} title={t("Privacy policy")}>
       <p className="legal-lead">{t("Clarity Chat processes the screenshots you choose to analyze. It does not use your conversations as an advertising product.")}</p>
       <h2>{t("Conversation analysis")}</h2>
       <p>{t("Selected screenshots are sent securely to Clarity Chat’s analysis service so the app can extract visible messages and produce a report. The published Clarity Chat privacy commitment states that conversations are processed once and are not stored, shared, reused or sold for advertising.")}</p>
