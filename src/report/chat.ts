@@ -271,9 +271,12 @@ export function followUpDays(msgs: Message[]): Date[] {
   return [...out.values()].sort((a, b) => +a - +b);
 }
 
-export function sampleChat(chat: ParsedChat, stats: Stats, budget = 2200): { transcript: string; covered: number } {
+const FREE_BUDGET = 2200, PAID_BUDGET = 6000, PAID_MAX_CHARS = 600_000;   // the server takes up to 800,000
+
+/** `base`: messages that go in no matter what (the ones the free beginning was written from). */
+export function sampleChat(chat: ParsedChat, stats: Stats, budget = FREE_BUDGET, base?: Set<number>): { transcript: string; covered: number; picked: Set<number> } {
   const all = chat.messages.filter(m => m.kind !== "call").sort((a, b) => +a.date - +b.date);
-  const picked = new Set<number>();
+  const picked = new Set<number>(base);
   const add = (a: number, b: number) => { for (let i = Math.max(0, a); i < Math.min(all.length, b) && picked.size < budget; i++) picked.add(i); };
   const indexOf = (d: Date) => { const i = all.findIndex(m => m.date >= d); return i < 0 ? all.length - 1 : i; };
   if (all.length <= budget) add(0, all.length);
@@ -313,6 +316,13 @@ export function sampleChat(chat: ParsedChat, stats: Stats, budget = 2200): { tra
       const step = Math.max(1, Math.floor(all.length / Math.max(1, Math.floor((budget - picked.size) / 8))));
       for (let i = 0; i < all.length && picked.size < budget; i += step) add(i, i + 8);
     }
+    // The paid selection fills every place: stretches of the chat not read yet, spread over the whole of it.
+    for (let round = 0; base && round < 6 && picked.size < budget; round++) {
+      const free: number[] = [];
+      for (let i = 0; i < all.length; i += 8) if (!picked.has(i) || !picked.has(Math.min(i + 7, all.length - 1))) free.push(i);
+      const every = Math.max(1, Math.floor(free.length / Math.ceil((budget - picked.size) / 8)));
+      for (let k = 0; k < free.length; k += every) add(free[k], free[k] + 8);
+    }
   }
   // Never send phone numbers or emails to the AI: mask them in text and in author names.
   const PHONE = /\+?\d[\d\s().-]{7,}\d/g, EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/g;
@@ -326,7 +336,20 @@ export function sampleChat(chat: ParsedChat, stats: Stats, budget = 2200): { tra
     out.push(`[${stamp(m.date)}] ${who(m.author)}: ${body}`);
   });
   if (gap) out.push(`[… ${gap} omitted …]`);
-  return { transcript: out.join("\n"), covered: picked.size / all.length };
+  return { transcript: out.join("\n"), covered: picked.size / all.length, picked };
+}
+
+/** What the AI reads: `free` for the beginning (and gifts), `paid` for the full report once it is paid.
+    `paid` always contains `free`, and is missing when it would add nothing. */
+export function sampleBoth(chat: ParsedChat, stats: Stats): { free: string; paid?: string } {
+  const free = sampleChat(chat, stats);
+  if (free.covered >= 1) return { free: free.transcript };
+  for (let n = PAID_BUDGET; n > free.picked.size;) {
+    const { transcript } = sampleChat(chat, stats, n, free.picked);
+    if (transcript.length <= PAID_MAX_CHARS) return { free: free.transcript, paid: transcript };
+    n = Math.floor(n * Math.min(0.95, PAID_MAX_CHARS / transcript.length));   // very long messages: fewer of them
+  }
+  return { free: free.transcript };
 }
 
 export function statsForPrompt(s: Stats, participants: string[] = s.people.map(p => p.name)) {

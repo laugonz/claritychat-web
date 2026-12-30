@@ -10,12 +10,21 @@ function clean() {
   }
 }
 
+/** `paidTranscript`: the longer selection, only sent for a report that is paid (not for gifts). */
+export type ReportBody = { transcript: string; paidTranscript?: string } & Record<string, unknown>;
+
+function put(id: string, body: ReportBody): boolean {
+  try { const v = JSON.stringify({ ts: Date.now(), body }); localStorage.setItem(KEY + id, v); return localStorage.getItem(KEY + id) === v; } catch { return false; }
+}
+
 export const draft = {
   /** False if the browser won't keep it (private mode, no room): then the report has to be written whole from the start. */
-  save(id: string, body: object): boolean {
-    try { clean(); const v = JSON.stringify({ ts: Date.now(), body }); localStorage.setItem(KEY + id, v); return localStorage.getItem(KEY + id) === v; } catch { return false; }
+  save(id: string, body: ReportBody): boolean {
+    try { clean(); } catch { return false; }
+    // No room for the longer selection: keep the short one, so the report can still be written after paying.
+    return put(id, body) || (!!body.paidTranscript && put(id, { ...body, paidTranscript: undefined }));
   },
-  get(id: string): object | null {
+  get(id: string): ReportBody | null {
     try { return JSON.parse(localStorage.getItem(KEY + id) || "null")?.body ?? null; } catch { return null; }
   },
   remove(id: string) { try { localStorage.removeItem(KEY + id); } catch { /* unavailable */ } },

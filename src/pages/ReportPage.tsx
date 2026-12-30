@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { unzipSync } from "fflate";
-import { buildViz, computeStats, countTerms, parseChat, safeName, sampleChat, statsForPrompt, verifyQuotes, type ParsedChat, type Stats, type Viz } from "../report/chat";
-import { draft } from "../report/draft";
+import { buildViz, computeStats, countTerms, parseChat, safeName, sampleBoth, statsForPrompt, verifyQuotes, type ParsedChat, type Stats, type Viz } from "../report/chat";
+import { draft, type ReportBody } from "../report/draft";
 import { Numbers, ReportView, SaveLink, type Report } from "../report/ReportView";
 import { Clara } from "../report/Mascot";
 import { LockNote, StoryVisual, fakeNum, fakeText } from "../report/StoryVisual";
@@ -206,11 +206,14 @@ function ReportFlow() {
   }, []);
 
   /** Sends the messages so the full report gets written. "none": this browser doesn't have them. */
-  async function sendForFull(id: string): Promise<"ok" | "none" | "retry"> {
-    const body = draft.get(id);
-    if (!body) return "none";
+  async function sendForFull(id: string, paid: boolean): Promise<"ok" | "none" | "retry"> {
+    const kept = draft.get(id);
+    if (!kept) return "none";
+    const { paidTranscript, ...body } = kept;
+    const send = (transcript: string) => fetch(`${API}/chat/report/${id}/full`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, transcript }) });
     try {
-      const r = await fetch(`${API}/chat/report/${id}/full`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      let r = await send(paid && paidTranscript ? paidTranscript : body.transcript);
+      if (r.status === 413) r = await send(body.transcript);   // too long for the server: they have paid, so the short one
       if (r.ok) fullAt.current = Date.now();
       return r.ok ? "ok" : "retry";
     } catch { return "retry"; }
@@ -227,7 +230,7 @@ function ReportFlow() {
         setAfterPay(!!d.full_after_pay);
         if (d.status === "ready") draft.remove(id);
         if (d.needs_chat) {
-          const res = sent || tries >= 4 ? "failed" : await sendForFull(id);
+          const res = sent || tries >= 4 ? "failed" : await sendForFull(id, !!d.paid);
           if (res === "ok") sent = true;
           else if (res === "retry") tries++;
           else {   // no messages here, or it was written and failed: never leave someone who has paid on an endless wait
@@ -250,12 +253,13 @@ function ReportFlow() {
   }
 
   /** Everything the report is written from. */
-  function reportBody(chat: ParsedChat, stats: Stats, me: string, v: Viz, relation: string) {
+  function reportBody(chat: ParsedChat, stats: Stats, me: string, v: Viz, relation: string): ReportBody {
+    const { free, paid } = sampleBoth(chat, stats);
     const fmt = (d: Date) => d.toLocaleDateString(loc(), { day: "numeric", month: "long", year: "numeric" });
     return {
       userName: safeName(me, chat.participants), relation: relLabel(relation), question, context, language: reportLang || pageLang(), sid: SID, internal: INTERNAL,
       historyNote: stats.historyMayBeIncomplete ? tr("historyNote", { d: fmt(stats.first) }) : "",
-      stats: JSON.stringify(statsForPrompt(stats, chat.participants)), transcript: sampleChat(chat, stats).transcript, viz: maskNames(JSON.stringify(v), chat.participants),
+      stats: JSON.stringify(statsForPrompt(stats, chat.participants)), transcript: free, paidTranscript: paid, viz: maskNames(JSON.stringify(v), chat.participants),
     };
   }
 
@@ -283,7 +287,7 @@ function ReportFlow() {
     try {
       const r = await fetch(`${API}/chat/report`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, fullAfterPay: kept }),
+        body: JSON.stringify({ ...body, paidTranscript: undefined, fullAfterPay: kept }),
       });
       if (!r.ok) throw new Error(String(r.status));
       const { id } = await r.json();
