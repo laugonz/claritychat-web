@@ -114,10 +114,24 @@ function ReportFlow() {
   // Came back from the file picker without choosing anything → most likely the chat isn't exported yet: show how, right there.
   const [noFile, setNoFile] = useState(false);
   const picking = useRef(false);
+  // First tap on "upload": do they have the file already? The picker is a dead end for whoever hasn't exported the chat.
+  const [ask, setAsk] = useState<"" | "ask" | "done">("");
+  const guideRef = useRef<HTMLDivElement>(null), askRef = useRef<HTMLDivElement>(null);
+  const [toGuide, setToGuide] = useState(0);   // bumped every time the steps have to come into view
+  const showGuide = () => { setNoFile(true); setAsk("done"); setToGuide(n => n + 1); store.set("rp-guide-at", String(Date.now())); };
+  useEffect(() => { if (toGuide) guideRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [toGuide]);
+  useEffect(() => { if (ask === "ask") askRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [ask]);
+  // They went to WhatsApp to export it and the phone closed this tab meanwhile: the steps are still here when they come back.
+  useEffect(() => {
+    if (Date.now() - Number(store.get("rp-guide-at") || 0) > 24 * 3600 * 1000 || new URLSearchParams(location.search).get("r")) return;
+    setNoFile(true); setAsk("done"); setToGuide(n => n + 1); at("landing_guide");
+  }, []);
+  /** Opens the file picker. Has to run inside the tap itself or Safari ignores it. */
+  const pick = (from: string) => { setAsk("done"); track("upload_click", { from }); at("file_picker"); setTimeout(() => { picking.current = true; }, 300); fileRef.current?.click(); };
   useEffect(() => {
     const back = () => {
       if (!picking.current || document.visibilityState === "hidden") return;
-      setTimeout(() => { if (picking.current) { picking.current = false; setNoFile(true); at("landing_nofile"); track("upload_drop", { from: "picker_empty" }); } }, 1500);
+      setTimeout(() => { if (picking.current) { picking.current = false; showGuide(); at("landing_nofile"); track("upload_drop", { from: "picker_empty" }); } }, 1500);
     };
     addEventListener("focus", back); document.addEventListener("visibilitychange", back);
     return () => { removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
@@ -477,14 +491,14 @@ function ReportFlow() {
       const per = new Map<string, number>();
       for (const m of parsed.messages) per.set(m.author, (per.get(m.author) ?? 0) + 1);
       if ([...per.values()].filter(n => n >= parsed.messages.length * 0.05).length >= 3) throw new Error("group");
-      setChat(parsed); setStats(computeStats(parsed)); setStep("count");
+      setChat(parsed); setStats(computeStats(parsed)); setStep("count"); store.set("rp-guide-at", "0");
       track("upload_ok", { msgs: bucket(parsed.messages.length), people: parsed.participants.length, os: /Android/i.test(navigator.userAgent) ? "android" : /iPhone|iPad/i.test(navigator.userAgent) ? "ios" : "desktop" });
     } catch (e) {
       const reason = String((e as Error).message);
       track("upload_error", { reason: ["no-chat", "solo", "short", "group", "image", "not-wa"].includes(reason) ? reason : "format", count: bucket(file.size / 1024), ...(fmtShape ? { shape: fmtShape } : {}) });
       at("upload_error");
       setError(reason === "no-chat" ? tr("errNoChat") : reason === "group" ? tr("errGroup") : reason === "short" ? tr("errShort") : reason === "solo" ? tr("errSolo") : reason === "format" ? tr("errFormat") : reason === "not-wa" ? tr("errNotWa") : reason === "image" ? tr(/Android/i.test(navigator.userAgent) ? "errImageAndroid" : "errImage") : tr("errRead"));
-      if (reason === "image") setNoFile(true);
+      if (reason === "image") { setNoFile(true); setAsk("done"); }
     } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
   }
 
@@ -520,15 +534,24 @@ function ReportFlow() {
                 </a>
                 <p className="rp-or">{tr("orWeb")}</p>
               </>}
-              <button className={`rp-btn${iphone && !inApp ? " rp-second" : " rp-main"}`} disabled={busy} onClick={() => { track("upload_click"); at("file_picker"); setTimeout(() => { picking.current = true; }, 300); fileRef.current?.click(); }}>{busy ? tr("reading") : tr("upload")}</button>
+              {ask !== "ask"
+                ? <button className={`rp-btn${iphone && !inApp ? " rp-second" : " rp-main"}`} disabled={busy} onClick={() => { if (ask === "done") pick("again"); else { track("upload_click", { from: "ask" }); at("upload_ask"); setAsk("ask"); } }}>{busy ? tr("reading") : tr("upload")}</button>
+                : <div className="rp-hasfile" ref={askRef}>
+                    <div className="rp-ask-row"><Clara size={34} mood="soft" /><div className="rp-ask">{tr("hasFileQ")}</div></div>
+                    <button className="rp-btn rp-main" autoFocus onClick={() => pick("has_file")}>{tr("hasFileYes")}</button>
+                    <button className="rp-btn rp-second" onClick={() => { track("upload_drop", { from: "not_yet" }); at("landing_guide"); showGuide(); }}>{tr("hasFileNo")}</button>
+                  </div>}
               <p className="rp-drop-hint">{tr("dropHint")}</p>
               <p className="rp-noshots">{tr("noShotsHint")}</p>
               {/* Above the export steps: the image error says "steps just below". */}
               {error && <p className="rp-error" role="alert" ref={el => { el?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>{error}</p>}
-              {noFile && os !== "desktop" && <div className="rp-nofile" ref={el => { el?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>
+              {noFile && <div className="rp-nofile" ref={guideRef}>
                 <div className="rp-ask-row"><Clara size={34} mood="soft" /><div className="rp-ask">{tr("noFileT")}</div></div>
-                <VisualSteps os={os} />
-                <p className="rp-how-tip" dangerouslySetInnerHTML={{ __html: tr(os === "ios" ? "iosTip" : "andTip") }} />
+                {os === "desktop" ? <Steps ids={["desk1", "desk2", "desk3"]} /> : <>
+                  <VisualSteps os={os} />
+                  <p className="rp-how-tip" dangerouslySetInnerHTML={{ __html: tr(os === "ios" ? "iosTip" : "andTip") }} />
+                </>}
+                <button className="rp-btn rp-main" disabled={busy} onClick={() => pick("guide")}>{busy ? tr("reading") : tr("guideReady")}</button>
               </div>}
               <ul className="rp-ladder"><li dangerouslySetInnerHTML={{ __html: tr("ladderFree") }} /><li dangerouslySetInnerHTML={{ __html: tr("ladderPaid") }} /></ul>
               <div className="rp-demo-mobile" aria-hidden="true"><DemoPhone /></div>

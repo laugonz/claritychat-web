@@ -241,8 +241,11 @@ const WEEKDAYS: RegExp[] = [
   /\b(viernes|friday|venerd[iì]|freitag|vendredi|pi[aą]tek)\b/i,
   /\b(s[aá]bado|saturday|sabato|samstag|samedi|sobot[aęy])\b/i,
 ];
-// "mañana" = tomorrow, not "esta mañana" / "por la mañana" (morning).
-const TOMORROW = /(?<!(?:esta|la|una|cada|toda) )\b(ma[nñ]ana(?! por| de| a las)|tomorrow|domani|demain|jutro)\b|(?<!(?:heute|gestern|am) )\bmorgen\b/i;
+// "mañana" = tomorrow, not "esta mañana" / "por la mañana" (morning). Looks at the word before by hand:
+// a lookbehind would be shorter, but it stops the whole page on iOS before 16.4.
+const TOMORROW = /\b(?:ma[nñ]ana(?! por| de| a las)|tomorrow|domani|demain|jutro)\b/gi, MORGEN = /\bmorgen\b/gi;
+const saysTomorrow = (t: string) => ([[TOMORROW, /(?:esta|la|una|cada|toda) $/i], [MORGEN, /(?:heute|gestern|am) $/i]] as const)
+  .some(([word, not]) => [...t.matchAll(word)].some(m => !not.test(t.slice(0, m.index))));
 const DAY_OF_MONTH = /\b(?:el (?:d[ií]a )?|the |il |le |am )(\d{1,2})(?:th|st|nd|rd|\.)?\b/i;
 // Only future-looking messages ("el martes nos vemos", "mañana te cuento"), not stories about the past.
 const FUTURE = /\b(quedamos|nos vemos|te veo|vemos|hablamos|lo hablamos|te (llamo|cuento|digo|escribo|aviso)|vienes|voy|vamos|tengo|es|meet|see you|talk|call you|i'?ll|we'?ll|have|ci vediamo|ti chiamo|ho|treffen|ruf|habe|on se voit|je t'appelle|j'ai|spotkajmy|zadzwoni|mam)\b/i;
@@ -257,7 +260,7 @@ export function followUpDays(msgs: Message[]): Date[] {
     let t: Date | null = null;
     const wd = WEEKDAYS.findIndex(re => re.test(m.text));
     if (wd >= 0) { const ahead = (wd - base.getDay() + 7) % 7 || 7; t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + ahead); }
-    else if (TOMORROW.test(m.text)) t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1);
+    else if (saysTomorrow(m.text)) t = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1);
     else {
       const dm = m.text.match(DAY_OF_MONTH); const n = dm ? Number(dm[1]) : 0;
       if (n >= 1 && n <= 31) {
