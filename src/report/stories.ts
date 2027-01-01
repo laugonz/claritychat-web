@@ -71,7 +71,9 @@ export function buildStories(s: Stats, me: string, noReport = false): Story[] {
     const mePct = Math.round(meP.share * 100), thPct = Math.round(them.share * 100);
     const more = mePct >= thPct;
     const ratio = meP.wordsPerMessage / Math.max(0.1, them.wordsPerMessage);
-    const longer = ratio >= 1.4 ? tr("s_more_longer") : ratio <= 0.7 ? tr("s_more_theyLonger", { T }) : "";
+    // Same person writes more and longer → "And longer."; different people → "But X writes longer."
+    const meLonger = ratio >= 1.4, theyLonger = ratio <= 0.7;
+    const longer = !meLonger && !theyLonger ? "" : meLonger === more ? tr("s_more_longer") : meLonger ? tr("s_more_meLonger") : tr("s_more_theyLonger", { T });
     out.push({
       kicker: tr("s_more_k"), title: (more ? tr("s_more_me", { x: longer }) : tr("s_more_them", { T, x: longer })).trim(),
       body: tr("s_more_b", { a: dec(meP.wordsPerMessage), b: dec(them.wordsPerMessage), T }),
