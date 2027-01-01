@@ -49,7 +49,7 @@ export function renderRoute(route: Route) {
   <meta name="twitter:title" content="${esc(route.meta.title)}">
   <meta name="twitter:description" content="${esc(route.meta.description)}">
   <meta name="twitter:image" content="${esc(route.meta.image)}">
-  ${jsonLd}
+  ${jsonLd}${route.basePath === "/" ? `\n  <script>/* iPhone/iPad: the app goes first in the hero (style.css, .is-ios) */if(/iPhone|iPad/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1))document.documentElement.classList.add("is-ios")</script>` : ""}
 </head>
 <body>${body}
   <script>

@@ -174,7 +174,6 @@ figcaption {
   color: var(--teal-deep);
 }
 
-.store-button,
 .secondary-button {
   display: inline-flex;
   min-height: 56px;
@@ -187,64 +186,9 @@ figcaption {
   transition: transform 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
 }
 
-.store-button {
-  gap: 11px;
-  padding: 10px 18px 10px 14px;
-  color: var(--white);
-  background: var(--ink);
-  box-shadow: 0 1px 2px rgba(7, 22, 38, 0.22), 0 12px 26px rgba(7, 22, 38, 0.18);
-}
-
-.store-button:hover {
-  transform: translateY(-2px);
-  background: #18324f;
-  box-shadow: 0 2px 4px rgba(7, 22, 38, 0.22), 0 18px 34px rgba(7, 22, 38, 0.22);
-}
-
-.store-button:active,
 .secondary-button:active,
 .guide-card:active {
   transform: scale(0.97);
-}
-
-.store-button > span:last-child {
-  display: grid;
-}
-
-.store-button small {
-  font-size: 0.67rem;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-
-.store-button strong {
-  font-size: 1rem;
-  letter-spacing: -0.025em;
-}
-
-.store-symbol {
-  display: grid;
-  width: 29px;
-  height: 29px;
-  place-items: center;
-  color: var(--teal);
-  font-size: 1.7rem;
-}
-
-.store-button-compact {
-  min-height: 45px;
-  padding: 7px 14px 7px 11px;
-  border-radius: 13px;
-}
-
-.store-button-compact .store-symbol {
-  width: 23px;
-  height: 23px;
-  font-size: 1.35rem;
-}
-
-.store-button-compact strong {
-  font-size: 0.88rem;
 }
 
 .hero {
@@ -331,19 +275,6 @@ figcaption {
   flex-wrap: wrap;
   align-items: center;
   gap: 13px;
-}
-
-.hero .store-button {
-  color: var(--navy);
-  background: var(--teal);
-}
-
-.hero .store-button:hover {
-  background: #64d6d9;
-}
-
-.hero .store-symbol {
-  color: var(--navy);
 }
 
 .secondary-button {
@@ -829,12 +760,6 @@ figcaption {
   color: rgba(255, 255, 255, 0.62);
 }
 
-.final-cta .store-button {
-  flex: 0 0 auto;
-  color: var(--navy);
-  background: var(--teal);
-}
-
 .site-footer {
   padding: 74px 0 28px;
   color: var(--white);
@@ -1119,12 +1044,6 @@ figcaption {
   line-height: 1.5;
 }
 
-.article-cta .store-button {
-  min-width: 155px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: var(--navy-soft);
-}
-
 .sources {
   padding-top: 38px;
   border-top: 1px solid var(--line);
@@ -1271,7 +1190,7 @@ figcaption {
     min-height: 70px;
   }
 
-  .header-inner > .store-button {
+  .header-inner > .store-badge {
     display: none;
   }
 
@@ -1438,10 +1357,6 @@ figcaption {
     grid-template-columns: 1fr;
   }
 
-  .article-cta .store-button {
-    width: 100%;
-  }
-
   .howto-box {
     padding: 27px;
   }
@@ -1561,7 +1476,6 @@ h1, h2, h3 { overflow-wrap: anywhere; }
 
 /* Home refocus: report CTAs + compact header link on mobile */
 .final-cta-actions{flex:0 0 auto}
-.final-cta .final-cta-actions .store-button{color:var(--navy);background:var(--teal)}
 .faq-intro .hero-actions .wrapped-cta,.final-cta-actions .wrapped-cta{display:inline-flex;align-items:center;min-height:52px}
 .header-report-link{display:none;flex:0 0 auto;align-items:center;min-height:40px;padding:8px 12px;border-radius:12px;background:#ff8b45;color:#26120a;font-size:.86rem;font-weight:800;line-height:1;white-space:nowrap;text-decoration:none}
 .header-report-link:hover{background:#ff9a5c}
@@ -1571,3 +1485,15 @@ h1, h2, h3 { overflow-wrap: anywhere; }
   .header-report-link{padding:8px 10px;font-size:.8rem}
 }
 @media (max-width:760px){.faq-intro .hero-actions .wrapped-cta,.final-cta-actions .wrapped-cta{flex:1 1 100%;justify-content:center}}
+
+/* Apple's official App Store badge */
+.store-badge{display:inline-flex;flex:0 0 auto;border-radius:10px;transition:transform 160ms ease}
+.store-badge img{display:block;width:auto;height:56px}
+.store-badge-compact img{height:42px}
+.store-badge:hover{transform:translateY(-2px)}
+.store-badge:active{transform:scale(.97)}
+
+/* Home on iPhone/iPad: App Store first, web report second */
+.is-ios .hero .store-badge{order:-1}
+.is-ios .hero .wrapped-cta{background:transparent;color:#f3f7fb;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.34)}
+.is-ios .hero .wrapped-cta:hover{background:rgba(255,255,255,.08)}

@@ -71,19 +71,21 @@ export function Footer() {
   );
 }
 
+/** Apple's official badges, as supplied. No Polish one yet: Apple accepts the English badge there. */
+const BADGE_WIDTHS: Record<string, number> = { en: 119.66, es: 119.66, de: 119.66, it: 119.66, fr: 126.51 };
+
 export function StoreButton({ compact = false }: { compact?: boolean }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const badge = locale in BADGE_WIDTHS ? locale : "en";
+  const height = compact ? 42 : 56;
   return (
-    <a
-      className={compact ? "store-button store-button-compact" : "store-button"}
-      href={SITE.appStoreCampaignUrl}
-      aria-label={t("Download Clarity Chat on the App Store")}
-    >
-      <span className="store-symbol" aria-hidden="true">●</span>
-      <span>
-        <small>{t(compact ? "Get the app" : "Download on the")}</small>
-        <strong>App Store</strong>
-      </span>
+    <a className={compact ? "store-badge store-badge-compact" : "store-badge"} href={SITE.appStoreCampaignUrl}>
+      <img
+        src={`/assets/badges/app-store-${badge}.svg`}
+        width={Math.round(BADGE_WIDTHS[badge] * height / 40)}
+        height={height}
+        alt={t("Download Clarity Chat on the App Store")}
+      />
     </a>
   );
 }
